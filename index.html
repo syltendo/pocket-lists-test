@@ -19,7 +19,7 @@
   #q{width:100%;padding:10px 13px;border-radius:9px;border:1px solid var(--line);background:var(--panel);color:var(--text);font:inherit;margin-bottom:20px}
   #q:focus{outline:none;border-color:var(--accent)}
   .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}
-  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;cursor:pointer;transition:transform .12s,border-color .12s}
+  .card{display:block;text-decoration:none;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;cursor:pointer;transition:transform .12s,border-color .12s}
   .card:hover{transform:translateY(-3px);border-color:var(--accent)}
   .cover{display:grid;grid-template-columns:1fr 1fr;gap:2px;background:#000;aspect-ratio:2.6/1}
   .cover img{width:100%;height:100%;object-fit:cover;display:block}
@@ -29,14 +29,6 @@
   .desc{color:var(--text);opacity:.85;font-size:14px;margin:0 0 10px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   .meta{display:flex;justify-content:space-between;align-items:center;color:var(--muted);font-size:13px}
   .view{color:var(--accent);font-weight:600}
-  #listview[hidden]{display:none}
-  .back{background:transparent;border:1px solid var(--line);color:var(--text);border-radius:8px;padding:7px 13px;cursor:pointer;font:inherit;margin-bottom:16px}
-  .back:hover{border-color:var(--accent)}
-  .openbtn{display:inline-block;background:var(--accent);color:#fff;text-decoration:none;border-radius:8px;padding:8px 14px;font-weight:600;margin:4px 0 18px}
-  .row{display:flex;gap:13px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 12px;margin-bottom:8px}
-  .row img{width:112px;height:84px;object-fit:cover;border-radius:6px;background:#000;flex:none}
-  .row .t{font-weight:600}
-  .row .m{color:var(--muted);font-size:13px}
   .empty{color:var(--muted);padding:30px 0;text-align:center}
 </style>
 </head>
@@ -45,18 +37,10 @@
   <div id="home">
     <h1>Community Lists<span class="testbadge">TEST</span></h1>
     <p class="sub">Game lists published by Pocket Arcade Database users.</p>
-    <div class="note">Concept test page with <b>sample lists</b> — not connected to real accounts yet. It shows how public lists could be discovered and opened. In the real version, signed-in users would choose which of their lists to publish.</div>
+    <div class="note">Concept test page with <b>sample lists</b> — not connected to real accounts yet. Clicking a list opens it directly in the Pocket Arcade Database. In the real version, signed-in users would choose which of their lists to publish.</div>
     <input type="search" id="q" placeholder="Search lists… (name, author, description)" aria-label="Search lists">
     <div class="grid" id="grid"></div>
     <div class="empty" id="nores" hidden>No list matches your search.</div>
-  </div>
-  <div id="listview" hidden>
-    <button class="back" id="backbtn" type="button">← All community lists</button>
-    <h1 id="lv-title"></h1>
-    <p class="sub" id="lv-by"></p>
-    <p id="lv-desc"></p>
-    <a class="openbtn" id="lv-open" href="#" target="_blank" rel="noopener">Open this list in the Pocket Arcade Database ↗</a>
-    <div id="lv-games"></div>
   </div>
 </div>
 <script>
@@ -75,41 +59,23 @@ const snapUrl = g => g && g.snap ? SITE + "snaps/" + g.snap : "";
 function cardHtml(l){
   const gs = l.games.map(k => BYSET[k]).filter(Boolean);
   const cover = gs.slice(0, 4).map(g => `<img src="${snapUrl(g)}" alt="" loading="lazy">`).join("");
-  return `<article class="card" data-name="${esc(l.name)}">
+  return `<a class="card" href="${shareUrl(l)}">
     <div class="cover">${cover}</div>
     <div class="body"><h3>${esc(l.name)}</h3><p class="by">by ${esc(l.author)}</p>
     <p class="desc">${esc(l.desc)}</p>
-    <div class="meta"><span>${gs.length} games</span><span class="view">View →</span></div></div></article>`;
+    <div class="meta"><span>${gs.length} games</span><span class="view">Open in the database ↗</span></div></div></a>`;
 }
 function renderGrid(){
   const q = document.getElementById("q").value.trim().toLowerCase();
   const shown = LISTS.filter(l => !q || (l.name + " " + l.author + " " + l.desc).toLowerCase().includes(q));
   document.getElementById("grid").innerHTML = shown.map(cardHtml).join("");
   document.getElementById("nores").hidden = shown.length > 0;
-  document.querySelectorAll(".card").forEach(c => c.addEventListener("click", () => openList(c.dataset.name)));
 }
 function shareUrl(l){
   const payload = btoa(unescape(encodeURIComponent(JSON.stringify({ name: l.name, games: l.games, desc: l.desc, blurbs: {} }))))
     .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   return SITE + "#l=" + payload;
 }
-function openList(name){
-  const l = LISTS.find(x => x.name === name); if (!l) return;
-  const gs = l.games.map(k => BYSET[k]).filter(Boolean);
-  document.getElementById("lv-title").textContent = l.name;
-  document.getElementById("lv-by").textContent = `by ${l.author} · ${gs.length} games`;
-  document.getElementById("lv-desc").textContent = l.desc;
-  document.getElementById("lv-open").href = shareUrl(l);
-  document.getElementById("lv-games").innerHTML = gs.map(g =>
-    `<div class="row"><img src="${snapUrl(g)}" alt="" loading="lazy"><div><div class="t">${esc(g.title)}</div><div class="m">${esc(g.year || "—")} · ${esc(g.manufacturer || "")} · ${esc((g.genres || []).join(", "))}</div></div></div>`).join("");
-  document.getElementById("home").hidden = true;
-  document.getElementById("listview").hidden = false;
-  window.scrollTo(0, 0);
-}
-document.getElementById("backbtn").addEventListener("click", () => {
-  document.getElementById("listview").hidden = true;
-  document.getElementById("home").hidden = false;
-});
 document.getElementById("q").addEventListener("input", renderGrid);
 fetch(SITE + "games.json").then(r => r.json()).then(games => {
   for (const g of games) if (g.set) BYSET[g.set] = g;
