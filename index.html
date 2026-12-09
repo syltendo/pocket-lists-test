@@ -16,8 +16,38 @@
   h1{font-family:"Chakra Petch",sans-serif;font-size:32px;margin:0 0 4px}
   .sub{color:var(--muted);margin:0 0 6px}
   .note{color:var(--muted);font-size:13px;border:1px dashed var(--line);border-radius:9px;padding:8px 12px;margin:14px 0 20px}
-  #q{width:100%;padding:10px 13px;border-radius:9px;border:1px solid var(--line);background:var(--panel);color:var(--text);font:inherit;margin-bottom:20px}
+  #q{width:100%;padding:10px 13px;border-radius:9px;border:1px solid var(--line);background:var(--panel);color:var(--text);font:inherit}
   #q:focus{outline:none;border-color:var(--accent)}
+  .toolbar{display:flex;gap:10px;margin-bottom:20px}
+  .toolbar #q{flex:1;width:auto}
+  .viewswitch{display:flex;flex:none;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+  .viewswitch button{background:var(--panel);color:var(--muted);border:none;border-left:1px solid var(--line);padding:0 16px;font:inherit;font-size:14px;cursor:pointer}
+  .viewswitch button:first-child{border-left:none}
+  .viewswitch button.on{background:var(--accent);color:#fff;font-weight:600}
+  #grid[hidden],#tablewrap[hidden]{display:none}
+  .ltable{width:100%;border-collapse:separate;border-spacing:0;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  .ltable th{text-align:left;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--panel2)}
+  .ltable td{padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:middle}
+  .ltable tbody tr{cursor:pointer}
+  .ltable tbody tr:hover{background:var(--panel2)}
+  .ltable tbody tr:last-child td{border-bottom:none}
+  .covermini{display:grid;grid-template-columns:1fr 1fr;gap:2px;background:#000;width:104px;aspect-ratio:2.6/1;border-radius:5px;overflow:hidden}
+  .covermini img{width:100%;height:100%;object-fit:cover;display:block}
+  .lt-name a{color:var(--text);text-decoration:none;font-weight:600;font-size:16px}
+  .ltable tbody tr:hover .lt-name a{color:var(--accent)}
+  .lt-by{display:none;color:var(--muted);font-size:13px}
+  .lt-desc{color:var(--muted);font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:330px}
+  .col-games{font-weight:600}
+  .lt-samples{color:var(--muted);font-size:13.5px}
+  .lt-open{color:var(--accent);font-weight:600;white-space:nowrap}
+  td.col-open,th.col-open{text-align:right}
+  @media (max-width:680px){
+    .col-author,.col-samples{display:none}
+    .lt-by{display:block}
+    .lt-desc{max-width:170px}
+    .covermini{width:76px}
+    .viewswitch button{padding:0 11px}
+  }
   .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}
   .card{display:block;text-decoration:none;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;cursor:pointer;transition:transform .12s,border-color .12s}
   .card:hover{transform:translateY(-3px);border-color:var(--accent)}
@@ -38,8 +68,14 @@
     <h1>Community Lists<span class="testbadge">TEST</span></h1>
     <p class="sub">Game lists published by Pocket Arcade Database users.</p>
     <div class="note">Concept test page with <b>sample lists</b> — not connected to real accounts yet. Clicking a list opens it directly in the Pocket Arcade Database. In the real version, signed-in users would choose which of their lists to publish.</div>
-    <input type="search" id="q" placeholder="Search lists… (name, author, description)" aria-label="Search lists">
+    <div class="toolbar">
+      <input type="search" id="q" placeholder="Search lists… (name, author, description)" aria-label="Search lists">
+      <div class="viewswitch" role="group" aria-label="View"><button type="button" data-view="grid" class="on">Grid</button><button type="button" data-view="table">Table</button></div>
+    </div>
     <div class="grid" id="grid"></div>
+    <div id="tablewrap" hidden>
+      <table class="ltable"><thead><tr><th class="col-cover"></th><th>List</th><th class="col-author">Author</th><th class="col-games">Games</th><th class="col-samples">Sample games</th><th class="col-open"></th></tr></thead><tbody id="tbody"></tbody></table>
+    </div>
     <div class="empty" id="nores" hidden>No list matches your search.</div>
   </div>
 </div>
@@ -65,21 +101,47 @@ function cardHtml(l){
     <p class="desc">${esc(l.desc)}</p>
     <div class="meta"><span>${gs.length} games</span><span class="view">Open in the database ↗</span></div></div></a>`;
 }
-function renderGrid(){
+function rowHtml(l){
+  const gs = l.games.map(k => BYSET[k]).filter(Boolean);
+  const cover = gs.slice(0, 4).map(g => `<img src="${snapUrl(g)}" alt="" loading="lazy">`).join("");
+  const samples = gs.slice(0, 3).map(g => esc(g.title || g.set)).join(", ") + (gs.length > 3 ? ` +${gs.length - 3} more` : "");
+  return `<tr data-url="${shareUrl(l)}">
+    <td class="col-cover"><div class="covermini">${cover}</div></td>
+    <td class="col-list"><div class="lt-name"><a href="${shareUrl(l)}">${esc(l.name)}</a></div><div class="lt-by">by ${esc(l.author)}</div><div class="lt-desc">${esc(l.desc)}</div></td>
+    <td class="col-author">${esc(l.author)}</td>
+    <td class="col-games">${gs.length}</td>
+    <td class="col-samples"><span class="lt-samples">${samples}</span></td>
+    <td class="col-open"><span class="lt-open">Open ↗</span></td></tr>`;
+}
+let VIEW = "grid";
+function renderLists(){
   const q = document.getElementById("q").value.trim().toLowerCase();
   const shown = LISTS.filter(l => !q || (l.name + " " + l.author + " " + l.desc).toLowerCase().includes(q));
   document.getElementById("grid").innerHTML = shown.map(cardHtml).join("");
+  document.getElementById("tbody").innerHTML = shown.map(rowHtml).join("");
+  document.getElementById("grid").hidden = VIEW !== "grid";
+  document.getElementById("tablewrap").hidden = VIEW !== "table";
   document.getElementById("nores").hidden = shown.length > 0;
 }
+document.querySelectorAll(".viewswitch button").forEach(b => b.addEventListener("click", () => {
+  VIEW = b.dataset.view;
+  document.querySelectorAll(".viewswitch button").forEach(x => x.classList.toggle("on", x === b));
+  renderLists();
+}));
+document.getElementById("tbody").addEventListener("click", e => {
+  if (e.target.closest("a")) return;
+  const tr = e.target.closest("tr[data-url]");
+  if (tr) location.href = tr.dataset.url;
+});
 function shareUrl(l){
   const payload = btoa(unescape(encodeURIComponent(JSON.stringify({ name: l.name, games: l.games, desc: l.desc, blurbs: {} }))))
     .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   return SITE + "#l=" + payload;
 }
-document.getElementById("q").addEventListener("input", renderGrid);
+document.getElementById("q").addEventListener("input", renderLists);
 fetch(SITE + "games.json").then(r => r.json()).then(games => {
   for (const g of games) if (g.set) BYSET[g.set] = g;
-  renderGrid();
+  renderLists();
 }).catch(() => { document.getElementById("grid").innerHTML = '<div class="empty">Could not load the database.</div>'; });
 </script>
 </body>
