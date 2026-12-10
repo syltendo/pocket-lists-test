@@ -4151,7 +4151,7 @@ window.addEventListener("DOMContentLoaded", () => {
     else if (!ready()) plog("Pick the SD card and your ROM library in the sidebar (My SD card) first.");
     else {
       const main = (r.versions || [])[0] || { set: r.set, title: r.title };
-      plog("Ready: " + r.title + " — core " + (r.platforms || ["?"])[0] + ", ROM " + main.set + ".rom, smart filing (genre folders if the core ships 7+ games).");
+      plog("Ready: " + r.title + " — core " + (r.platforms || ["?"])[0] + ", ROM " + main.set + ".rom.");
       availabilityHint(r);
     }
     syncBtn();
@@ -4739,7 +4739,6 @@ window.addEventListener("DOMContentLoaded", () => {
     const dbPid = ppid((g.platforms || [])[0] || "");
     const main = (g.versions || [])[0] || { set: g.set, title: g.title };
     const romName = main.set + ".rom";
-    const genre = g.genre_top || g.genre || "Other";
     L("— Installing " + g.title + " (" + dbPid + ") —");
     const core = await resolveCore(dbPid);
     if (!core){ L("No downloadable core in the openFPGA Library for platform " + dbPid + ".", "err"); return false; }
@@ -4805,15 +4804,9 @@ window.addEventListener("DOMContentLoaded", () => {
     }
     if (!srcJson && !jsonless) L("Instance JSON \"" + jsonName + "\" not found in the core release.", "err");
     else if (srcJson) {
-      let mode = "auto";
-      if (mode === "auto") {
-        const prefix = "Assets/" + pid + "/" + core.coreId + "/";
-        let nGames = 0;
-        for (const k of files.keys()) if (k.startsWith(prefix) && k.endsWith(".json") && !k.slice(prefix.length).includes("/")) nGames++;
-        mode = nGames > 6 ? "genre" : "release";
-        L("Smart filing: this core ships " + nGames + " game(s), alternatives not counted → " + (mode === "genre" ? "genre folders" : "release layout") + ".");
-      }
-      const parts = mode === "genre" ? (files.get(relKey) ? ["Assets", pid, core.coreId, genre, jsonName] : ["Assets", pid, core.coreId, genre, "_alternatives", jsonName]) : (files.get(relKey) ? relKey : altKey).split("/");
+      // Layout release par defaut ; les dossiers de genre se creent
+      // uniquement depuis les Options du core (File by genre).
+      const parts = (files.get(relKey) ? relKey : altKey).split("/");
       const ex = await getFileH(await getDir(SD, parts.slice(0, -1), false), jsonName);
       if (ex && (await ex.getFile()).size === srcJson.length) L("Instance JSON already at " + parts.slice(0, -1).join("/") + "/ — left as is.");
       else { await writeFile(SD, parts, srcJson); L("Instance JSON → " + parts.join("/"), "ok"); }
@@ -5118,41 +5111,6 @@ window.addEventListener("DOMContentLoaded", () => {
     let files;
     try { files = await unzip(await fetchZipBytes(core.url, (loaded, total) => { if (prog) prog.update(total ? loaded / total : null, "Downloading " + core.coreId + "… " + fmtMB(loaded) + (total ? " / " + fmtMB(total) : "")); })); }
     catch (e) { if (prog) prog.done(); L("Download failed for " + core.coreId + ": " + e.message, "err"); return false; }
-    // Classement intelligent, comme pour les jeux : si le core livre beaucoup
-    // de jeux, ses JSONs partent dans les dossiers de genre (Auto : plus de 6).
-    const filing = "auto";
-    const genreDest = new Map();
-    {
-      const groups = new Map();
-      for (const path of files.keys()){
-        const mm = path.match(/^(Assets\/[^/]+\/[^/]+\/)([^/]+\.json)$/);
-        if (mm && mm[1].split("/")[2] !== "common"){ if (!groups.has(mm[1])) groups.set(mm[1], []); groups.get(mm[1]).push(path); }
-      }
-      for (const [prefix, list] of groups){
-        const pidX = prefix.split("/")[1];
-        const useGenre = filing === "genre" || (filing === "auto" && list.length > 6);
-        if (!useGenre) continue;
-        const gmap = genreByJson(pidX);
-        const gall = genreByJsonAll();
-        const baseAll = baseGenreMap(gall);
-        const baseMap = {};
-        let moved = 0;
-        for (const p of list){
-          const fn = p.slice(prefix.length);
-          const g = gmap[fn] || gall[fn];
-          if (g){ genreDest.set(p, prefix + g + "/" + fn); baseMap[fn.replace(/\.json$/, "").split(" (")[0]] = g; moved++; }
-        }
-        for (const path of files.keys()){
-          if (!path.startsWith(prefix + "_alternatives/")) continue;
-          const fn = path.slice(prefix.length + "_alternatives/".length);
-          if (fn.includes("/")) continue;
-          const base = fn.replace(/\.json$/, "").split(" (")[0];
-          const g = gmap[fn] || gall[fn] || baseMap[base] || baseAll[base];
-          if (g){ genreDest.set(path, prefix + g + "/_alternatives/" + fn); moved++; }
-        }
-        if (moved) L("Smart filing: " + pidX + " ships " + list.length + " games → instance JSONs filed by genre.");
-      }
-    }
     const todo = [...files].filter(([path]) => {
       if (path.startsWith("Presets/")) return false;
       return path.startsWith("Cores/") || path.startsWith("Assets/") || path.startsWith("Platforms/_images/");
@@ -5172,7 +5130,7 @@ window.addEventListener("DOMContentLoaded", () => {
     let n = 0;
     const all = [...todo, ...platTodo];
     for (const [path, data] of all){
-      await writeFile(SD, (genreDest.get(path) || path).split("/"), data); n++;
+      await writeFile(SD, path.split("/"), data); n++;
       if (prog) prog.update(n / all.length, "Writing files " + n + "/" + all.length + " — " + core.coreId);
     }
     if (prog) prog.done();
