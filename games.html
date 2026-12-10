@@ -5301,7 +5301,8 @@ window.addEventListener("DOMContentLoaded", () => {
     wrap.querySelector(".pp-meta").textContent = bits.join(" · ");
     await buildPlatSection(pid, core, wrap, collect);
     await buildRequiredSection(pid, core, wrap, collect);
-    await buildDMSection(pid, core, wrap, collect);
+    // Display Modes masque pour le moment (Syl, 2026-12-10) :
+    // await buildDMSection(pid, core, wrap, collect);
   }
   // --- Required Files : fichiers demandes par les instances installees,
   // hors ROMs des jeux (BIOS et compagnie), attendus dans common/.
@@ -5344,6 +5345,7 @@ window.addEventListener("DOMContentLoaded", () => {
   async function buildRequiredSection(dbPid, core, wrap, collect){
     const pid = core.pid || dbPid;
     const body = ppSection(wrap, "Required Files");
+    body.parentElement.classList.add("pp-sec-wide"); // pleine largeur tant que Display Modes est masque
     body.innerHTML = '<div class="pp-note">Checking the installed games…</div>';
     const files = await collectRequiredFiles(dbPid, core);
     body.innerHTML = "";
