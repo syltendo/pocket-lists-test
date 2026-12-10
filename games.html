@@ -4120,7 +4120,7 @@ window.addEventListener("DOMContentLoaded", () => {
     return out;
   }
 
-  const RELAY = window.PILOT_RELAY || "";
+  const RELAY = window.PILOT_RELAY || "https://pocket-core-relay.syltendo.workers.dev";
   async function fetchZipBytes(url){
     try { return await (await fetch(url)).arrayBuffer(); }
     catch (e) {
