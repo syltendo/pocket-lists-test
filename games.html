@@ -756,8 +756,8 @@
       <button id="apbtn" type="button" title="Play every video in the current list, one after another">▶ <span class="aplab">Autoplay</span></button><span class="setwrap"><button id="setbtn" type="button" title="Display settings" aria-label="Display settings"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button><div id="setpanel" hidden><h4>Columns</h4><label><input type="checkbox" data-col="snap" checked> Screenshot</label><div class="titleswitch" id="thumbswitch" role="group" aria-label="Table screenshots" style="margin:2px 0 8px"><button type="button" data-thumb="title" class="on">Title screen</button><button type="button" data-thumb="snap">Gameplay</button></div><div class="titleswitch" id="shotswitch" role="group" aria-label="Screenshot size" style="margin:2px 0 8px"><button type="button" data-shot="s">Small</button><button type="button" data-shot="m" class="on">Medium</button><button type="button" data-shot="l">Large</button></div><label><input type="checkbox" data-col="year" checked> Year</label><label><input type="checkbox" data-col="pub" checked> Publisher</label><label><input type="checkbox" data-col="genre" checked> Genre</label><label><input type="checkbox" data-col="players"> Players</label><label><input type="checkbox" data-col="core" checked> Core</label><label><input type="checkbox" data-col="ports" checked> Ports</label><h4>Notes</h4><label><input type="checkbox" id="dc-notes" checked> Database notes</label><label><input type="checkbox" id="dc-mynotes" checked> Private notes</label><h4>Videos</h4><label><input type="checkbox" id="dc-hsound" checked> Sound on hover videos</label><label id="dc-lbsound-row"><input type="checkbox" id="dc-lbsound" checked> Sound on lightbox videos</label><label><input type="checkbox" id="dc-crt"> CRT filter on lightbox videos</label><div id="admin-sec" hidden><h4>Admin</h4><label style="color:#ff922e"><input type="checkbox" id="admin-mode" style="accent-color:#ff922e"> Admin mode</label><button id="admin-list" type="button">My corrections…</button></div><h4 id="sort-h">Sort</h4><h4 id="tm-h">Title names</h4><button id="setreset" type="button">Reset to defaults</button></div></span></div>
     <div class="tablewrap" id="tablewrap"><table>
       <thead><tr>
-        <th class="pilot-sel-th"><input type="checkbox" id="pilot-all" title="Select all visible"></th><th class="c-snap"></th><th class="sortable" data-sort="title">Game</th><th class="sortable c-year" data-sort="year">Year</th><th class="sortable c-pub" data-sort="pub">Publisher</th><th class="sortable c-genre" data-sort="genre">Genre</th>
-        <th class="sortable c-players" data-sort="players">Players</th><th class="sortable c-core" data-sort="core">Core</th><th class="sortable c-ports" data-sort="ports">Ports</th><th class="pilot-act-th"></th>
+        <th class="c-snap"></th><th class="sortable" data-sort="title">Game</th><th class="sortable c-year" data-sort="year">Year</th><th class="sortable c-pub" data-sort="pub">Publisher</th><th class="sortable c-genre" data-sort="genre">Genre</th>
+        <th class="sortable c-players" data-sort="players">Players</th><th class="sortable c-core" data-sort="core">Core</th><th class="sortable c-ports" data-sort="ports">Ports</th>
       </tr></thead>
       <tbody id="rows"></tbody>
     </table></div>
@@ -4080,8 +4080,11 @@ window.addEventListener("DOMContentLoaded", () => {
   #pilot-popup .pp-actions button:disabled{opacity:.45;cursor:default}
   #pilot-popup .pp-status{margin-top:12px;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;color:var(--muted);white-space:pre-wrap}
   #pilot-popup .pp-close{position:absolute;top:10px;right:10px;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:rgba(127,127,127,.18);color:var(--text);cursor:pointer;font-size:15px}
-  td.pilot-sel,td.pilot-act{width:1%;white-space:nowrap}
-  .pilot-cb{width:16px;height:16px;accent-color:var(--accent);cursor:pointer}
+  .pilot-rowact{display:flex;align-items:center;gap:8px;margin-top:6px}
+  .pilot-cb,#pilot-all{width:16px;height:16px;accent-color:var(--accent);cursor:pointer;vertical-align:-3px}
+  #pilot-all{margin-right:6px}
+  .pilot-hidecol{display:none!important}
+  #cv-body td.title .pilot-cvbox{flex-direction:row;align-items:center;margin-top:6px}
   #pilot-bar{position:fixed;left:0;right:0;bottom:0;z-index:80;background:var(--panel);border-top:2px solid var(--accent);padding:10px 16px;box-shadow:0 -6px 24px rgba(0,0,0,.5)}
   #pilot-bar button{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:5px 12px;font:inherit;font-size:13px;cursor:pointer;margin-left:8px}
   #pilot-bar button:disabled{opacity:.45;cursor:default}
@@ -4709,25 +4712,45 @@ window.addEventListener("DOMContentLoaded", () => {
     }
     return recByKey._m.get(key) || null;
   }
+  // Les actions vivent dans la cellule du titre (Syl, 2026-12-10 :
+  // gagner les colonnes selection + actions).
+  function ensureSelectAll(){
+    const th = document.querySelector('th[data-sort="title"]');
+    if (!th || th.querySelector("#pilot-all")) return;
+    const cb = document.createElement("input");
+    cb.type = "checkbox"; cb.id = "pilot-all"; cb.title = "Select all visible";
+    cb.setAttribute("aria-label", "Select all visible");
+    cb.addEventListener("click", e => e.stopPropagation());
+    cb.addEventListener("change", () => {
+      document.querySelectorAll(".pilot-cb").forEach(c => {
+        c.checked = cb.checked;
+        if (cb.checked) SELSET.add(c.dataset.key); else SELSET.delete(c.dataset.key);
+      });
+      syncBatchBar();
+    });
+    th.prepend(cb);
+  }
   function decorateRows(){
     const tbody = document.getElementById("rows");
     if (!tbody) return;
+    ensureSelectAll();
     for (const tr of tbody.querySelectorAll("tr[data-pkey]:not([data-pilot])")){
       tr.dataset.pilot = "1";
       const key = tr.dataset.pkey;
-      const tdSel = document.createElement("td"); tdSel.className = "pilot-sel";
+      const tdTitle = tr.querySelector("td.title");
+      if (!tdTitle) continue;
+      const act = document.createElement("div"); act.className = "pilot-rowact";
       const cb = document.createElement("input");
       cb.type = "checkbox"; cb.className = "pilot-cb"; cb.dataset.key = key; cb.checked = SELSET.has(key);
       cb.setAttribute("aria-label", "Select game");
+      cb.addEventListener("click", e => e.stopPropagation());
       cb.addEventListener("change", () => { if (cb.checked) SELSET.add(key); else SELSET.delete(key); syncBatchBar(); });
-      tdSel.appendChild(cb);
-      tr.prepend(tdSel);
-      const tdAct = document.createElement("td"); tdAct.className = "pilot-act";
+      act.appendChild(cb);
       const b = document.createElement("button");
       b.type = "button"; b.className = "pilot-rowbtn"; b.dataset.key = key; b.textContent = "⬇ Install";
-      b.addEventListener("click", () => rowAction(key, b));
-      tdAct.appendChild(b);
-      tr.appendChild(tdAct);
+      b.addEventListener("click", e => { e.stopPropagation(); rowAction(key, b); });
+      act.appendChild(b);
+      tdTitle.appendChild(act);
       const g = recByKey(key);
       if (g && SD) updateRowBtn(g, b);
       else if (!SD) b.disabled = true;
@@ -4770,15 +4793,6 @@ window.addEventListener("DOMContentLoaded", () => {
     updateRowBtn(g, b);
     b.disabled = false;
   }
-  const allCb = document.getElementById("pilot-all");
-  if (allCb) allCb.addEventListener("change", () => {
-    document.querySelectorAll(".pilot-cb").forEach(cb => {
-      cb.checked = allCb.checked;
-      if (allCb.checked) SELSET.add(cb.dataset.key); else SELSET.delete(cb.dataset.key);
-    });
-    syncBatchBar();
-  });
-
   // --- Vue Cores : installer / retirer un core ---
   async function coreState(coreId){
     const d = await getDir(SD, ["Cores", coreId], false);
@@ -5495,39 +5509,19 @@ window.addEventListener("DOMContentLoaded", () => {
     b._opt = ob;
     return ob;
   }
-  let cvInstNext = -1; // prochain clic : installes d'abord
-  function sortCvByInstalled(th){
-    const tbody = document.querySelector("#cv-body tbody");
-    if (!tbody) return;
-    const installedFirst = cvInstNext === -1;
-    const state = (tr) => { const b = tr.querySelector(".pilot-rowbtn"); return b && b.dataset.inst === "1" ? 1 : 0; };
-    const rows = [...tbody.querySelectorAll("tr")];
-    rows.sort((a, b) => installedFirst ? state(b) - state(a) : state(a) - state(b));
-    for (const r of rows) tbody.appendChild(r);
-    th.innerHTML = "Actions <span class=\"arr\">" + (installedFirst ? "▼" : "▲") + "</span>";
-    cvInstNext = -cvInstNext;
-  }
   function decorateCvRows(){
     const body = document.getElementById("cv-body");
     if (!body) return;
     const head = body.querySelector("thead tr");
-    if (head && !head.querySelector(".pilot-act-th")){
-      // La colonne Actions prend la place de la colonne Author (l'auteur
-      // passe dans la colonne Core) : aucun decalage d'index, les regles
-      // nth-child du site pour masquer les colonnes restent valides.
+    if (head){
+      // L'auteur et les actions vivent dans la colonne Core : la
+      // colonne Author disparait (une colonne gagnee, Syl 2026-12-10).
+      // Masquage par classe, aucun decalage d'index : les regles
+      // nth-child du site restent valides.
       const ath = head.querySelector('th[data-cvs="author"]');
-      if (ath){
-        const th = ath.cloneNode(false);
-        th.removeAttribute("data-cvs");
-        th.className = "pilot-act-th sortable"; th.textContent = "Actions"; th.title = "Sort by installed state"; th.style.cursor = "pointer";
-        th.addEventListener("click", () => sortCvByInstalled(th));
-        ath.replaceWith(th);
-      }
+      if (ath) ath.classList.add("pilot-hidecol");
       const acol = document.querySelector('#cv-setpanel [data-ccol="author"]');
-      if (acol && acol.parentElement && !acol.parentElement.dataset.pilotLbl){
-        acol.parentElement.dataset.pilotLbl = "1";
-        acol.parentElement.childNodes.forEach(n => { if (n.nodeType === 3) n.textContent = " Actions"; });
-      }
+      if (acol && acol.parentElement) acol.parentElement.style.display = "none";
     }
     for (const tr of body.querySelectorAll("tbody tr:not([data-pilot])")){
       tr.dataset.pilot = "1";
@@ -5536,15 +5530,14 @@ window.addEventListener("DOMContentLoaded", () => {
       const pid = decodeURIComponent(a.getAttribute("href").slice(3));
       const titleTd = tr.querySelector("td.title");
       const authTd = titleTd ? titleTd.nextElementSibling : null;
-      if (titleTd && authTd && authTd.innerHTML.trim() && !titleTd.querySelector(".pilot-auth")){
+      if (authTd) authTd.classList.add("pilot-hidecol");
+      if (!titleTd) continue;
+      if (authTd && authTd.innerHTML.trim() && !titleTd.querySelector(".pilot-auth") && (typeof CV_COLS === "undefined" || CV_COLS.author)){
         const div = document.createElement("div");
         div.className = "pilot-auth";
         div.innerHTML = authTd.innerHTML;
         titleTd.appendChild(div);
       }
-      const td = authTd || document.createElement("td");
-      td.className = "pilot-act";
-      td.textContent = "";
       const box = document.createElement("div"); box.className = "pilot-cvbox";
       const b = document.createElement("button");
       b.type = "button"; b.className = "pilot-rowbtn"; b.dataset.pid = pid; b.textContent = "…";
@@ -5552,8 +5545,7 @@ window.addEventListener("DOMContentLoaded", () => {
       const lab = document.createElement("span"); lab.className = "pilot-installed"; lab.textContent = "✓ Core installed"; lab.style.display = "none";
       b._lab = lab;
       box.appendChild(b); box.appendChild(lab); box.appendChild(mkOptBtn(pid, b));
-      td.appendChild(box);
-      if (!authTd) tr.appendChild(td);
+      titleTd.appendChild(box);
       updateCvBtn(pid, b);
     }
     for (const card of body.querySelectorAll("#cv-grid .cv-card:not([data-pilot])")){
