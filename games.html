@@ -4056,17 +4056,18 @@ window.addEventListener("DOMContentLoaded", () => {
   .pilot-installed{color:#3fb68b;font-size:12.5px;padding:4px 2px;white-space:nowrap}
   .pilot-auth{font-size:12px;color:var(--muted);margin-top:2px;font-weight:normal}
   .pilot-auth a{color:var(--muted)}
-  #pilot-popup{position:fixed;inset:0;z-index:120;display:flex;align-items:center;justify-content:center}
-  #pilot-popup .pp-back{position:absolute;inset:0;background:rgba(0,0,0,.55)}
-  #pilot-popup .pp-panel{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:26px 30px;max-width:1080px;max-height:92vh;overflow-y:auto;width:calc(100% - 40px);box-shadow:0 18px 50px rgba(0,0,0,.5)}
-  #pilot-popup .pp-meta{color:var(--muted);font-size:13px;margin:-8px 0 14px}
-  #pilot-popup .pp-sections{display:grid;grid-template-columns:1fr 1fr;column-gap:40px}
-  #pilot-popup .pp-sec{margin-top:24px;border-top:1px solid var(--line);padding-top:16px}
-  #pilot-popup .pp-sec-wide{grid-column:1/-1}
-  #pilot-popup .pp-sections > .pp-sec:first-child{margin-top:16px}
-  @media (max-width:680px){ #pilot-popup .pp-sections{grid-template-columns:1fr} }
-  #pilot-popup .pp-sec h4{margin:0 0 12px;font-size:14px}
-  #pilot-popup .pp-note{color:var(--muted);font-size:12px;margin-top:8px}
+  #pilot-coreopts{margin:6px 0 4px}
+  #pilot-coreopts .pp-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+  #pilot-coreopts .pp-actions button{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font:inherit;font-size:13.5px;cursor:pointer}
+  #pilot-coreopts .pp-actions button:hover:not(:disabled){border-color:var(--accent)}
+  #pilot-coreopts .pp-actions button:disabled{opacity:.45;cursor:default}
+  #pilot-coreopts .pp-status{margin-top:10px;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;color:var(--muted);white-space:pre-wrap}
+  #pilot-coreopts .pp-sections{display:grid;grid-template-columns:1fr 1fr;column-gap:40px}
+  #pilot-coreopts .pp-sec{margin-top:20px;border-top:1px solid var(--line);padding-top:14px}
+  #pilot-coreopts .pp-sec-wide{grid-column:1/-1}
+  @media (max-width:680px){ #pilot-coreopts .pp-sections{grid-template-columns:1fr} }
+  #pilot-coreopts .pp-sec h4{margin:0 0 12px;font-size:14px}
+  #pilot-coreopts .pp-note{color:var(--muted);font-size:12px;margin-top:8px}
   .pp-req{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px dashed var(--line);font-size:13px}
   .pp-req:last-child{border-bottom:none}
   .pp-req .nm{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -4126,13 +4127,6 @@ window.addEventListener("DOMContentLoaded", () => {
   .pp-btnrow button{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:7px 12px;font-size:13px;cursor:pointer}
   .pp-btnrow button:hover:not(:disabled){border-color:var(--accent)}
   .pp-btnrow button:disabled{opacity:.45}
-  #pilot-popup h3{margin:0 0 14px;font-size:17px;padding-right:48px}
-  #pilot-popup .pp-actions{display:flex;flex-direction:column;gap:8px}
-  #pilot-popup .pp-actions button{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:9px 12px;font:inherit;font-size:14px;cursor:pointer;text-align:left}
-  #pilot-popup .pp-actions button:hover:not(:disabled){border-color:var(--accent)}
-  #pilot-popup .pp-actions button:disabled{opacity:.45;cursor:default}
-  #pilot-popup .pp-status{margin-top:12px;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;color:var(--muted);white-space:pre-wrap}
-  #pilot-popup .pp-close{position:absolute;top:10px;right:10px;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:rgba(127,127,127,.18);color:var(--text);cursor:pointer;font-size:15px}
   .pilot-rowact{display:flex;align-items:center;gap:8px;margin-top:6px}
   .pilot-hidecol{display:none!important}
   #cv-body td.title .pilot-cvbox{flex-direction:row;align-items:center;margin-top:6px}
@@ -4292,7 +4286,7 @@ window.addEventListener("DOMContentLoaded", () => {
       libB.title = LIB ? "ROM library: " + LIB.name + (LIBINDEX ? " (" + LIBINDEX.size.toLocaleString("en-US") + " files)" : "") + " — click to pick another folder" : "Pick your ROM library folder";
     };
     setStatus();
-    const activateSD = (h) => { SD = h; setStatus(); if (CUR) window.pilotOnShow(CUR); decorateRows(); refreshRowStates(); refreshCvBtns(); if (typeof window.scanCardWith === "function") window.scanCardWith(h).catch(() => {}); };
+    const activateSD = (h) => { SD = h; setStatus(); if (typeof renderCoreOpts === "function") renderCoreOpts(); if (CUR) window.pilotOnShow(CUR); decorateRows(); refreshRowStates(); refreshCvBtns(); if (typeof window.scanCardWith === "function") window.scanCardWith(h).catch(() => {}); };
     const activateLIB = async (h) => { LIB = h; rescanB.disabled = false; await indexLibrary(); setStatus(); refreshRowStates(); if (CUR) window.pilotOnShow(CUR); };
     const pending = {};
     const syncReconnect = () => {
@@ -5236,9 +5230,6 @@ window.addEventListener("DOMContentLoaded", () => {
     L("Back to release layout: " + moved + " JSON(s) moved into " + coreId + "/.", moved ? "ok" : undefined);
     invalidateScan(dbPid);
   }
-  let corePopup = null;
-  function closeCorePopup(){ if (corePopup){ corePopup.remove(); corePopup = null; document.body.style.overflow = ""; } }
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeCorePopup(); });
   // --- Lecture de fichiers sur la carte ---
   async function readCardFile(parts){
     const dir = await getDir(SD, parts.slice(0, -1), false);
@@ -5284,33 +5275,6 @@ window.addEventListener("DOMContentLoaded", () => {
     ctx.putImageData(img, 0, 0);
     return cv;
   }
-  function openCorePopup(pid, core){
-    closeCorePopup();
-    const wrap = document.createElement("div");
-    wrap.id = "pilot-popup";
-    wrap.innerHTML = '<div class="pp-back"></div><div class="pp-panel"><button type="button" class="pp-close" aria-label="Close">✕</button><h3></h3><div class="pp-meta"></div><div class="pp-actions"></div><div class="pp-status"></div><div class="pp-sections"></div></div>';
-    let label = pid;
-    try { const e = typeof coreInfoMap === "function" ? coreInfoMap().get(pid) : null; if (e && e.label) label = e.label; } catch (err) {}
-    wrap.querySelector("h3").textContent = label;
-    const status = wrap.querySelector(".pp-status");
-    const collect = (msg, cls) => { batchLog(msg, cls); status.textContent = msg; };
-    const acts = wrap.querySelector(".pp-actions");
-    const mk = (label2, fn) => { const x = document.createElement("button"); x.type = "button"; x.textContent = label2; x.addEventListener("click", async () => { x.disabled = true; await fn(); x.disabled = false; }); acts.appendChild(x); };
-    mk("📁 File by genre", () => fileCoreByGenre(pid, core, collect));
-    mk("↩ Back to release layout", () => unfileCore(pid, core, collect));
-    mk("🗑 Uninstall core", async () => {
-      if (!(await askConfirm("Remove the core " + core.coreId + "?\n\nIts Assets (ROMs and JSONs) stay on the card.", "Remove core", true))) return;
-      await uninstallCore(core.coreId, batchLog);
-      closeCorePopup();
-      refreshCvBtns();
-    });
-    wrap.querySelector(".pp-close").addEventListener("click", closeCorePopup);
-    wrap.querySelector(".pp-back").addEventListener("click", closeCorePopup);
-    document.body.appendChild(wrap);
-    document.body.style.overflow = "hidden";
-    corePopup = wrap;
-    fillCorePopup(pid, core, wrap, collect).catch(e => { status.textContent = "Could not load the core details: " + e.message; });
-  }
   function ppSection(wrap, title){
     const sec = document.createElement("div");
     sec.className = "pp-sec";
@@ -5319,18 +5283,66 @@ window.addEventListener("DOMContentLoaded", () => {
     wrap.querySelector(".pp-sections").appendChild(sec);
     return sec.querySelector(".pp-secbody");
   }
-  async function fillCorePopup(pid, core, wrap, collect){
-    // En-tete : nom, auteur, version depuis le core.json DE LA CARTE
-    const cj = await readCardJSON(["Cores", core.coreId, "core.json"]);
-    const meta = (cj && cj.core && cj.core.metadata) || {};
-    const bits = [core.coreId];
-    if (meta.author) bits.push("by " + meta.author);
-    if (meta.version) bits.push("Version " + meta.version + (meta.date_release ? " (" + meta.date_release + ")" : ""));
-    wrap.querySelector(".pp-meta").textContent = bits.join(" · ");
-    await buildPlatSection(pid, core, wrap, collect);
-    await buildRequiredSection(pid, core, wrap, collect);
-    // Display Modes masque pour le moment (Syl, 2026-12-10) :
-    // await buildDMSection(pid, core, wrap, collect);
+  // --- Options du core, integrees a sa page (Syl, 2026-12-10 :
+  // le popup doublonnait l'en-tete de la page). Visibles seulement
+  // SD montee ; sections completes si le core est installe.
+  let coreOptsToken = 0;
+  async function renderCoreOpts(){
+    const token = ++coreOptsToken;
+    let wrap = document.getElementById("pilot-coreopts");
+    const pid = (typeof COREVIEW !== "undefined" && COREVIEW) ? COREVIEW.pid : null;
+    if (!pid || !SD){ if (wrap) wrap.remove(); return; }
+    const core = await resolveCore(pid);
+    if (token !== coreOptsToken) return;
+    if (!core){ if (wrap) wrap.remove(); return; }
+    const inst = await coreState(core.coreId);
+    if (token !== coreOptsToken) return;
+    if (!wrap){
+      wrap = document.createElement("div");
+      wrap.id = "pilot-coreopts";
+      const head = document.getElementById("listhead");
+      if (!head) return;
+      head.after(wrap);
+    }
+    wrap.innerHTML = '<div class="pp-actions"></div><div class="pp-status"></div><div class="pp-sections"></div>';
+    const status = wrap.querySelector(".pp-status");
+    const collect = (msg, cls) => { batchLog(msg, cls); status.textContent = msg; };
+    const acts = wrap.querySelector(".pp-actions");
+    const mk = (label2, fn) => { const x = document.createElement("button"); x.type = "button"; x.textContent = label2; x.addEventListener("click", async () => { x.disabled = true; await fn(); x.disabled = false; }); acts.appendChild(x); return x; };
+    if (!inst){
+      mk("⬇ Install core", async () => {
+        showBar();
+        await installCore(pid, batchLog, barProg);
+        refreshCvBtns(); refreshRowStates();
+        if (typeof renderCoreHead === "function") renderCoreHead();
+      });
+      return;
+    }
+    mk("📁 File by genre", () => fileCoreByGenre(pid, core, collect));
+    mk("↩ Back to release layout", () => unfileCore(pid, core, collect));
+    mk("🗑 Uninstall core", async () => {
+      if (!(await askConfirm("Remove the core " + core.coreId + "?\n\nIts Assets (ROMs and JSONs) stay on the card.", "Remove core", true))) return;
+      await uninstallCore(core.coreId, batchLog);
+      refreshCvBtns(); refreshRowStates();
+      if (typeof renderCoreHead === "function") renderCoreHead();
+    });
+    try {
+      await buildPlatSection(pid, core, wrap, collect);
+      if (token !== coreOptsToken) return;
+      await buildRequiredSection(pid, core, wrap, collect);
+      // Display Modes masque pour le moment (Syl, 2026-12-10) :
+      // await buildDMSection(pid, core, wrap, collect);
+    } catch (e) { status.textContent = "Could not load the core details: " + e.message; }
+  }
+  // Accroches : la page du core se (re)dessine -> options a jour ;
+  // on la quitte -> options retirees.
+  if (typeof renderCoreHead === "function"){
+    const _rch = renderCoreHead;
+    renderCoreHead = function(){ _rch(); renderCoreOpts(); };
+  }
+  if (typeof refreshListHead === "function"){
+    const _rlh = refreshListHead;
+    refreshListHead = function(){ _rlh(); if (!(typeof COREVIEW !== "undefined" && COREVIEW)) renderCoreOpts(); };
   }
   // --- Required Files : fichiers demandes par les instances installees,
   // hors ROMs des jeux (BIOS et compagnie), attendus dans common/.
@@ -5778,13 +5790,6 @@ window.addEventListener("DOMContentLoaded", () => {
     note.textContent = "The image is converted to the Pocket format (521×165, monochrome). Platform info lives in Platforms/" + pid + ".json — the same file Pocket Sync and the Pocket read.";
     body.appendChild(note);
   }
-  function mkOptBtn(pid, b){
-    const ob = document.createElement("button");
-    ob.type = "button"; ob.className = "pilot-optbtn"; ob.dataset.pid = pid; ob.textContent = "Options"; ob.style.display = "none"; ob.title = "Options for this core";
-    ob.addEventListener("click", async (e) => { e.preventDefault(); e.stopPropagation(); const core = await resolveCore(pid); if (core) openCorePopup(pid, core); });
-    b._opt = ob;
-    return ob;
-  }
   function decorateCvRows(){
     const body = document.getElementById("cv-body");
     if (!body) return;
@@ -5820,7 +5825,7 @@ window.addEventListener("DOMContentLoaded", () => {
       b.addEventListener("click", () => cvAction(pid, b));
       const lab = document.createElement("span"); lab.className = "pilot-installed"; lab.textContent = "✓ Core installed"; lab.style.display = "none";
       b._lab = lab;
-      box.appendChild(b); box.appendChild(lab); box.appendChild(mkOptBtn(pid, b));
+      box.appendChild(b); box.appendChild(lab);
       titleTd.appendChild(box);
       updateCvBtn(pid, b);
     }
@@ -5833,28 +5838,26 @@ window.addEventListener("DOMContentLoaded", () => {
       b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); cvAction(pid, b); });
       const lab = document.createElement("span"); lab.className = "pilot-installed"; lab.textContent = "✓ Core installed"; lab.style.display = "none";
       b._lab = lab;
-      box.appendChild(b); box.appendChild(lab); box.appendChild(mkOptBtn(pid, b));
+      box.appendChild(b); box.appendChild(lab);
       card.appendChild(box);
       updateCvBtn(pid, b);
     }
   }
   async function updateCvBtn(pid, b){
     const core = await resolveCore(pid);
-    const lab = b._lab, ob = b._opt;
-    if (!core){ b.textContent = "—"; b.disabled = true; b.title = "No downloadable core in the Library"; b.style.display = ""; b.dataset.inst = ""; if (lab) lab.style.display = "none"; if (ob) ob.style.display = "none"; return; }
-    if (!SD){ b.textContent = "⬇ Install core"; b.disabled = true; b.style.display = ""; b.dataset.inst = ""; if (lab) lab.style.display = "none"; if (ob) ob.style.display = "none"; return; }
+    const lab = b._lab;
+    if (!core){ b.textContent = "—"; b.disabled = true; b.title = "No downloadable core in the Library"; b.style.display = ""; b.dataset.inst = ""; if (lab) lab.style.display = "none"; return; }
+    if (!SD){ b.textContent = "⬇ Install core"; b.disabled = true; b.style.display = ""; b.dataset.inst = ""; if (lab) lab.style.display = "none"; return; }
     const inst = await coreState(core.coreId);
     b.dataset.inst = inst ? "1" : "";
     if (inst){
       b.style.display = "none";
       if (lab) lab.style.display = "";
-      if (ob){ ob.style.display = ""; ob.disabled = false; }
     } else {
       b.textContent = "⬇ Install core";
       b.disabled = false;
       b.style.display = "";
       if (lab) lab.style.display = "none";
-      if (ob) ob.style.display = "none";
     }
   }
   function refreshCvBtns(){ document.querySelectorAll(".pilot-rowbtn[data-pid]").forEach(b => updateCvBtn(b.dataset.pid, b)); }
@@ -5862,7 +5865,7 @@ window.addEventListener("DOMContentLoaded", () => {
     if (!SD){ askAlert("Pick the SD card in the sidebar first."); return; }
     const core = await resolveCore(pid);
     if (!core) return;
-    if (await coreState(core.coreId)){ openCorePopup(pid, core); return; }
+    if (await coreState(core.coreId)) return;
     b.disabled = true;
     showBar();
     await installCore(pid, batchLog, barProg);
