@@ -5764,7 +5764,7 @@ window.addEventListener("DOMContentLoaded", () => {
       openPlatImgPopup(dbPid, core);
     };
   }
-  function openPilotPopup(title){
+  function openPilotPopup(title, buttons){
     const back = document.createElement("div"); back.className = "ask-back";
     const panel = document.createElement("div"); panel.className = "ask-panel pilot-imgpop";
     panel.setAttribute("role", "dialog");
@@ -5777,9 +5777,6 @@ window.addEventListener("DOMContentLoaded", () => {
     panel.appendChild(status);
     const acts = document.createElement("div");
     acts.className = "ask-actions";
-    const close = document.createElement("button");
-    close.type = "button"; close.className = "pilot-imgpop-done"; close.textContent = "Done";
-    acts.appendChild(close);
     panel.appendChild(acts);
     back.appendChild(panel);
     document.body.appendChild(back);
@@ -5787,13 +5784,24 @@ window.addEventListener("DOMContentLoaded", () => {
     const onKey = e => { if (e.key === "Escape") dismiss(); };
     document.addEventListener("keydown", onKey);
     back.addEventListener("click", e => { if (e.target === back) dismiss(); });
-    close.addEventListener("click", dismiss);
+    for (const b of (buttons || [{ label: "Done", primary: true }])){
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = b.primary ? "pilot-imgpop-done" : "ask-cancel";
+      btn.textContent = b.label;
+      btn.addEventListener("click", async () => { if (!b.onClick || (await b.onClick()) !== false) dismiss(); });
+      acts.appendChild(btn);
+    }
     const collect = (msg, cls) => { batchLog(msg, cls); status.textContent = msg; };
-    return { panel, body, collect };
+    return { panel, body, collect, dismiss };
   }
   async function openPlatImgPopup(dbPid, core){
     const pid = core.pid || dbPid;
-    const { panel, body, collect } = openPilotPopup("Platform image");
+    let editor = null;
+    const { panel, body, collect } = openPilotPopup("Platform image", [
+      { label: "Cancel" },
+      { label: "Save", primary: true, onClick: async () => { if (editor) await editor.save(); } }
+    ]);
     const shared = sharedCoresFor(pid);
     if (shared.length > 1){
       const installed = [];
@@ -5808,7 +5816,7 @@ window.addEventListener("DOMContentLoaded", () => {
         panel.insertBefore(n, body);
       }
     }
-    await buildImageEditor(dbPid, core, body, collect, () => renderTopPlatImg(dbPid, core));
+    editor = await buildImageEditor(dbPid, core, body, collect, () => renderTopPlatImg(dbPid, core));
   }
   // Editeur d'image plateforme (popup) : apercu, galerie des images
   // disponibles, upload, reset vers l'image du repo du core.
@@ -5838,7 +5846,15 @@ window.addEventListener("DOMContentLoaded", () => {
     await showBin();
     const btnrow = document.createElement("div");
     btnrow.className = "pp-btnrow";
-    const applyImage = async (img) => {
+    let pending = null; // {bytes, label} — rien n'est ecrit avant Save
+    const stageBytes = (bytes, label) => {
+      pending = { bytes, label };
+      preview.innerHTML = "";
+      const cv = decodePlatBin(bytes);
+      cv.className = "pp-platimg";
+      preview.appendChild(cv);
+    };
+    const applyImage = async (img, label) => {
       const cv = document.createElement("canvas");
       cv.width = 521; cv.height = 165;
       const ctx = cv.getContext("2d");
@@ -5846,17 +5862,13 @@ window.addEventListener("DOMContentLoaded", () => {
       const s = Math.max(521 / img.naturalWidth, 165 / img.naturalHeight);
       const w = img.naturalWidth * s, h = img.naturalHeight * s;
       ctx.drawImage(img, (521 - w) / 2, (165 - h) / 2, w, h);
-      const bytes = encodePlatBin(cv);
-      await writeFile(SD, ["Platforms", "_images", pid + ".bin"], bytes);
-      await showBin();
-      if (onChange) onChange();
-      collect("✓ Platform image written to Platforms/_images/" + pid + ".bin (171,930 B).", "ok");
+      stageBytes(encodePlatBin(cv), label || "uploaded image");
     };
     // Galerie : toutes les images disponibles pour cette plateforme
     // (carte, Library, packs Pocket Sync), cliquer pour appliquer.
     const galHead = document.createElement("div");
     galHead.className = "pp-note";
-    galHead.textContent = "Platform images — click one to put it on the card:";
+    galHead.textContent = "Platform images — click one to select it, then Save:";
     container.appendChild(galHead);
     const gal = document.createElement("div");
     gal.className = "pp-gal";
@@ -5881,6 +5893,7 @@ window.addEventListener("DOMContentLoaded", () => {
         const { cell, lb } = addCell("On the card");
         cell.insertBefore(decodePlatBin(cardBytes), lb);
         cell.classList.add("sel");
+        cell.addEventListener("click", async () => { pending = null; await showBin(); markSel(cell); });
       }
       if (typeof cardImgSrc === "function"){
         const { cell, lb } = addCell("Library");
@@ -5894,7 +5907,7 @@ window.addEventListener("DOMContentLoaded", () => {
             full.crossOrigin = "anonymous";
             full.src = im.src;
             await full.decode();
-            await applyImage(full);
+            await applyImage(full, "Library image");
             markSel(cell);
           } catch (e) { collect("Could not load the Library image: " + e.message, "err"); }
         });
@@ -5921,13 +5934,7 @@ window.addEventListener("DOMContentLoaded", () => {
           cell.insertBefore(decodePlatBin(bytes), lb);
           lb.textContent = label;
           if (cardBytes && bytes.every((b, i) => b === cardBytes[i])) markSel(cell);
-          cell.addEventListener("click", async () => {
-            await writeFile(SD, ["Platforms", "_images", pid + ".bin"], bytes);
-            await showBin();
-            if (onChange) onChange();
-            markSel(cell);
-            collect("✓ Platform image (" + label + ") written to Platforms/_images/" + pid + ".bin.", "ok");
-          });
+          cell.addEventListener("click", () => { stageBytes(bytes, label); markSel(cell); });
         } catch (e) {
           lb.textContent = label + " ✗";
           cell.title += " — " + e.message;
@@ -5973,14 +5980,22 @@ window.addEventListener("DOMContentLoaded", () => {
           collect("The " + core.coreId + " release ships no platform image for " + pid + " — nothing to reset to.", "err");
           return;
         }
-        await writeFile(SD, ["Platforms", "_images", pid + ".bin"], hit);
-        await showBin();
-        if (onChange) onChange();
-        collect("✓ Platform image reset to the " + core.coreId + " original.", "ok");
+        stageBytes(hit, "the " + core.coreId + " original");
+        gal.querySelectorAll(".pp-galcell").forEach(c => c.classList.remove("sel"));
+        collect("Original image selected — Save to apply it.", "ok");
       } catch (e) { collect("Could not reset the platform image: " + e.message, "err"); }
       finally { resetBtn.disabled = false; }
     });
     btnrow.appendChild(resetBtn);
+    return {
+      save: async () => {
+        if (!pending) return;
+        await writeFile(SD, ["Platforms", "_images", pid + ".bin"], pending.bytes);
+        if (onChange) onChange();
+        collect("✓ Platform image (" + pending.label + ") written to Platforms/_images/" + pid + ".bin.", "ok");
+        pending = null;
+      }
+    };
   }
   async function buildPlatSection(dbPid, core, wrap, collect){
     const pid = core.pid || dbPid;
