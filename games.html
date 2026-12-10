@@ -4039,7 +4039,6 @@ window.addEventListener("DOMContentLoaded", () => {
   .pilot-side #pilot-librescan{width:auto;padding:8px 12px}
   .pilot-side .pilot-librow{display:flex;gap:8px}
   .pilot-side #pilot-reconnect{background:var(--accent);color:#141414;font-weight:700}
-  .pilot-side .pstat{display:block;color:var(--muted);font-size:12px;line-height:1.5}
   body.lb2 #lb2-install{width:auto;height:auto;border-radius:8px;padding:7px 14px;font-size:13px;line-height:normal;display:flex;align-items:center;gap:7px;background:transparent;border:1px solid rgba(255,255,255,.35);box-shadow:none;color:var(--muted);cursor:pointer}
   body.lb2 #lb2-install:hover:not(:disabled){border-color:rgba(255,255,255,.7);color:var(--text)}
   body.lb2 #lb2-install:disabled{opacity:.45;cursor:default}
@@ -4273,14 +4272,20 @@ window.addEventListener("DOMContentLoaded", () => {
     recB.title = "Reconnect the folders from last time (no folder picker)";
     rescanB.title = "Re-scan the library folder (after adding files)";
     rescanB.disabled = true;
-    const st = document.createElement("span"); st.className = "pstat"; st.id = "pilot-status"; st.textContent = "no card chosen";
     localStorage.removeItem("padb_pilot_filing");
     localStorage.removeItem("padb_pilot_genre");
     const libRow = document.createElement("div");
     libRow.className = "pilot-librow";
     libRow.append(libB, rescanB);
-    b.append(sdB, libRow, recB, st);
-    const setStatus = () => { st.textContent = (SD ? "SD: " + SD.name : "no card") + " · " + (LIB ? "library: " + LIB.name + (LIBINDEX ? " (" + LIBINDEX.size.toLocaleString("en-US") + " files)" : "") : "no library"); };
+    b.append(sdB, libRow, recB);
+    // Le statut vit dans les boutons eux-memes (Syl, 2026-12-10) :
+    // "SD Test \u2713" une fois le dossier choisi.
+    const setStatus = () => {
+      sdB.textContent = SD ? "💾 " + SD.name + " ✓" : "💾 SD card…";
+      sdB.title = SD ? "SD card: " + SD.name + " — click to pick another folder" : "Pick the SD card folder";
+      libB.textContent = LIB ? "🗂 " + LIB.name + " ✓" : "🗂 ROM library…";
+      libB.title = LIB ? "ROM library: " + LIB.name + (LIBINDEX ? " (" + LIBINDEX.size.toLocaleString("en-US") + " files)" : "") + " — click to pick another folder" : "Pick your ROM library folder";
+    };
     const activateSD = (h) => { SD = h; setStatus(); if (CUR) window.pilotOnShow(CUR); decorateRows(); refreshRowStates(); refreshCvBtns(); if (typeof window.scanCardWith === "function") window.scanCardWith(h).catch(() => {}); };
     const activateLIB = async (h) => { LIB = h; rescanB.disabled = false; await indexLibrary(); setStatus(); refreshRowStates(); if (CUR) window.pilotOnShow(CUR); };
     const pending = {};
