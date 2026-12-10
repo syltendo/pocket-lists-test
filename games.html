@@ -5653,7 +5653,9 @@ window.addEventListener("DOMContentLoaded", () => {
     if (!title) return;
     let box = document.getElementById("pilot-platimg-top");
     if (!box){ box = document.createElement("div"); box.id = "pilot-platimg-top"; }
-    title.before(box);
+    // Au-dessus du titre : avant la rangee flex, pas dedans
+    const row = title.closest(".listtitlerow") || title;
+    row.before(box);
     box.innerHTML = "";
     box.classList.add("editable");
     box.title = SD ? "Change the platform image" : "Pick the SD card to change the platform image";
