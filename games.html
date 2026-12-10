@@ -4151,7 +4151,7 @@ window.addEventListener("DOMContentLoaded", () => {
     const romName = main.set + ".rom";
     if (LIBINDEX.has(romName.toLowerCase())){ plog("✓ " + romName + " found in your library.", "ok"); return; }
     let core = null;
-    try { core = (await loadPlat2Core())[ppid((r.platforms || [])[0] || "")]; } catch (e) {}
+    try { core = await resolveCore(ppid((r.platforms || [])[0] || "")); } catch (e) {}
     if (CUR !== r) return;
     if (core && core.coreId.startsWith("jotego.")){
       let mraText = null;
@@ -4571,27 +4571,57 @@ window.addEventListener("DOMContentLoaded", () => {
     const cores = await (await fetch(LIB_API)).json();
     const list = Array.isArray(cores) ? cores : (cores.data || []);
     const map = {};
+    const entries = [];
     for (const c of list){
       const rel = (c.releases || [])[0];
       if (!rel || !rel.download_url) continue;
       const pids = (((rel.core || {}).metadata || {}).platform_ids) || [];
-      for (const pid of pids) if (!map[pid]) map[pid] = { coreId: c.id, url: rel.download_url };
+      entries.push({ coreId: c.id, url: rel.download_url, pids });
+    }
+    // Le pid de la base est souvent le nom court du core
+    // (cps3newgeneration) et non le platform_id Library (cps3sf1) :
+    // on indexe par platform_ids d'abord, puis par suffixe et id
+    // complet du core, sans jamais ecraser une cle platform_id.
+    for (const e of entries) for (const pid of e.pids) if (!map[pid]) map[pid] = e;
+    for (const e of entries){
+      const suf = e.coreId.slice(e.coreId.lastIndexOf(".") + 1).toLowerCase();
+      if (suf && !map[suf]) map[suf] = e;
+      const full = e.coreId.toLowerCase();
+      if (!map[full]) map[full] = e;
     }
     return (PLAT2CORE = map);
     })();
     return platPromise;
   }
 
+  // Resout un pid de la base vers le core Library et le vrai
+  // platform_id a utiliser sur la carte (core.pid).
+  async function resolveCore(pid){
+    const map = await loadPlat2Core();
+    const core = map[pid];
+    if (!core) return null;
+    return { ...core, pid: core.pids.includes(pid) ? pid : (core.pids[0] || pid) };
+  }
+  const coreInstallDecisions = new Map();
   async function install(g, logFn, prog){
     const L = logFn || plog;
-    const pid = ppid((g.platforms || [])[0] || "");
+    const dbPid = ppid((g.platforms || [])[0] || "");
     const main = (g.versions || [])[0] || { set: g.set, title: g.title };
     const romName = main.set + ".rom";
     const genre = g.genre_top || g.genre || "Other";
-    L("— Installing " + g.title + " (" + pid + ") —");
-    const map = await loadPlat2Core();
-    const core = map[pid];
-    if (!core){ L("No downloadable core in the openFPGA Library for platform " + pid + ".", "err"); return false; }
+    L("— Installing " + g.title + " (" + dbPid + ") —");
+    const core = await resolveCore(dbPid);
+    if (!core){ L("No downloadable core in the openFPGA Library for platform " + dbPid + ".", "err"); return false; }
+    const pid = core.pid;
+    // Core absent de la carte : proposer de l'installer (Syl, 2026-12-10).
+    if (!(await coreState(core.coreId))){
+      if (!coreInstallDecisions.has(core.coreId))
+        coreInstallDecisions.set(core.coreId, confirm("The core " + core.coreId + " is not on the card yet.\n\nInstall it too, so " + g.title + " can run?"));
+      if (!coreInstallDecisions.get(core.coreId)){
+        L("Core " + core.coreId + " not installed — game install skipped. Install the core from the Cores view, or retry and accept.", "err");
+        return false;
+      }
+    }
     L("Fetching the core release (" + core.coreId + ")…");
     let files;
     try { files = await unzip(await fetchZipBytes(core.url, (loaded, total) => { if (prog) prog.update(total ? loaded / total : null, "Downloading " + core.coreId + "… " + fmtMB(loaded) + (total ? " / " + fmtMB(total) : "")); })); }
@@ -4680,11 +4710,13 @@ window.addEventListener("DOMContentLoaded", () => {
     if (SCANS[pid]) return SCANS[pid];
     const res = { jsons: new Set(), roms: new Set() };
     SCANS[pid] = res;
-    const platDir = await getDir(SD, ["Assets", pid], false);
+    const core = await resolveCore(pid).catch(() => null);
+    const rpid = core ? core.pid : pid;
+    const platDir = await getDir(SD, ["Assets", rpid], false);
     if (platDir){
       const walk = async (dir, depth) => { if (depth > 3) return; for await (const h of dir.values()){ if (h.kind === "file"){ if (h.name.endsWith(".json")) res.jsons.add(h.name); } else if (h.kind === "directory") await walk(h, depth + 1); } };
       await walk(platDir, 0);
-      const commonDir = await getDir(SD, ["Assets", pid, "common"], false);
+      const commonDir = await getDir(SD, ["Assets", rpid, "common"], false);
       if (commonDir) for await (const h of commonDir.values()) if (h.kind === "file") res.roms.add(h.name);
     }
     return res;
@@ -4696,7 +4728,9 @@ window.addEventListener("DOMContentLoaded", () => {
   }
   async function uninstall(g, logFn){
     const L = logFn || plog;
-    const pid = ppid((g.platforms || [])[0] || "");
+    const dbPid = ppid((g.platforms || [])[0] || "");
+    const core = await resolveCore(dbPid).catch(() => null);
+    const pid = core ? core.pid : dbPid;
     const main = (g.versions || [])[0] || { set: g.set, title: g.title };
     const romName = main.set + ".rom", jsonName = main.title + ".json";
     const removed = [];
@@ -4713,7 +4747,7 @@ window.addEventListener("DOMContentLoaded", () => {
     }
     const commonDir = await getDir(SD, ["Assets", pid, "common"], false);
     if (commonDir && await getFileH(commonDir, romName)){ await commonDir.removeEntry(romName); removed.push("common/" + romName); }
-    invalidateScan(pid);
+    invalidateScan(dbPid);
     if (removed.length){ L("Removed for " + g.title + ": " + removed.join(", ") + " (core left in place).", "ok"); return true; }
     L("Nothing to remove for " + g.title + ".", "err");
     return false;
@@ -4901,8 +4935,7 @@ window.addEventListener("DOMContentLoaded", () => {
   }
   async function installCore(pid, logFn, prog){
     const L = logFn || plog;
-    const map = await loadPlat2Core();
-    const core = map[pid];
+    const core = await resolveCore(pid);
     if (!core){ L("No downloadable core in the Library for " + pid + ".", "err"); return false; }
     if (await coreState(core.coreId)){ L(core.coreId + " is already installed.", "ok"); return true; }
     let files;
@@ -5002,8 +5035,9 @@ window.addEventListener("DOMContentLoaded", () => {
     for await (const e of d.values()) if (e.kind === "file" && e.name.endsWith(".json")) out.push(e.name);
     return out;
   }
-  async function fileCoreByGenre(pid, coreId, L){
-    const genreOf = genreResolver(pid);
+  async function fileCoreByGenre(dbPid, core, L){
+    const pid = core.pid || dbPid, coreId = core.coreId;
+    const genreOf = genreResolver(dbPid);
     let moved = 0, left = 0;
     for (const name of await listJsons(["Assets", pid, coreId])){
       const g = genreOf(name);
@@ -5015,10 +5049,11 @@ window.addEventListener("DOMContentLoaded", () => {
     }
     if (!moved && !left) L("No instance JSONs found in " + coreId + "/ — nothing to file.", "err");
     else L("Filed " + moved + " JSON(s) by genre for " + coreId + (left ? " (" + left + " left in place — no genre known)" : "") + ".", moved ? "ok" : undefined);
-    invalidateScan(pid);
+    invalidateScan(dbPid);
   }
-  async function unfileCore(pid, coreId, L){
-    const titles = new Set([...Object.keys(genreByJson(pid)), ...Object.keys(genreByJsonAll())]);
+  async function unfileCore(dbPid, core, L){
+    const pid = core.pid || dbPid, coreId = core.coreId;
+    const titles = new Set([...Object.keys(genreByJson(dbPid)), ...Object.keys(genreByJsonAll())]);
     let moved = 0;
     // Balaye les dossiers de genre a deux endroits : dans le dossier du
     // core (le bon emplacement) et au niveau plateforme (ancien
@@ -5038,7 +5073,7 @@ window.addEventListener("DOMContentLoaded", () => {
     await sweep(["Assets", pid, coreId]);
     await sweep(["Assets", pid]);
     L("Back to release layout: " + moved + " JSON(s) moved into " + coreId + "/.", moved ? "ok" : undefined);
-    invalidateScan(pid);
+    invalidateScan(dbPid);
   }
   let corePopup = null;
   function closeCorePopup(){ if (corePopup){ corePopup.remove(); corePopup = null; document.body.style.overflow = ""; } }
@@ -5100,8 +5135,8 @@ window.addEventListener("DOMContentLoaded", () => {
     const collect = (msg, cls) => { batchLog(msg, cls); status.textContent = msg; };
     const acts = wrap.querySelector(".pp-actions");
     const mk = (label2, fn) => { const x = document.createElement("button"); x.type = "button"; x.textContent = label2; x.addEventListener("click", async () => { x.disabled = true; await fn(); x.disabled = false; }); acts.appendChild(x); };
-    mk("📁 File by genre", () => fileCoreByGenre(pid, core.coreId, collect));
-    mk("↩ Back to release layout", () => unfileCore(pid, core.coreId, collect));
+    mk("📁 File by genre", () => fileCoreByGenre(pid, core, collect));
+    mk("↩ Back to release layout", () => unfileCore(pid, core, collect));
     mk("🗑 Uninstall core", async () => {
       if (!confirm("Remove the core " + core.coreId + "? Its Assets (ROMs and JSONs) stay on the card.")) return;
       await uninstallCore(core.coreId, batchLog);
@@ -5137,10 +5172,11 @@ window.addEventListener("DOMContentLoaded", () => {
   }
   // --- Required Files : fichiers demandes par les instances installees,
   // hors ROMs des jeux (BIOS et compagnie), attendus dans common/.
-  async function collectRequiredFiles(pid){
+  async function collectRequiredFiles(dbPid, core){
+    const pid = (core && core.pid) || dbPid;
     const gameFiles = new Set();
     if (typeof DATA !== "undefined" && DATA) for (const r of DATA){
-      if (!((r.platforms || []).some(p => ppid(p) === pid))) continue;
+      if (!((r.platforms || []).some(p => ppid(p) === dbPid))) continue;
       for (const v of (r.versions || [])) if (v.set) gameFiles.add((v.set + ".rom").toLowerCase());
       if (r.set) gameFiles.add((r.set + ".rom").toLowerCase());
     }
@@ -5170,10 +5206,11 @@ window.addEventListener("DOMContentLoaded", () => {
     out.sort((a, b) => a.name.localeCompare(b.name));
     return out;
   }
-  async function buildRequiredSection(pid, core, wrap, collect){
+  async function buildRequiredSection(dbPid, core, wrap, collect){
+    const pid = core.pid || dbPid;
     const body = ppSection(wrap, "Required Files");
     body.innerHTML = '<div class="pp-note">Checking the installed games…</div>';
-    const files = await collectRequiredFiles(pid);
+    const files = await collectRequiredFiles(dbPid, core);
     body.innerHTML = "";
     if (!files.length){
       body.innerHTML = '<div class="pp-note">No required files found — the installed games only need their own ROMs, or no game is installed for this core yet.</div>';
@@ -5383,7 +5420,8 @@ window.addEventListener("DOMContentLoaded", () => {
       label += " · " + pack.variant.replace(/^pocket-platform-overrides-/, "").replace(/_/g, " ");
     return label;
   }
-  async function buildPlatSection(pid, core, wrap, collect){
+  async function buildPlatSection(dbPid, core, wrap, collect){
+    const pid = core.pid || dbPid;
     const body = ppSection(wrap, "Platform");
     body.parentElement.classList.add("pp-sec-wide");
     const preview = document.createElement("div");
@@ -5399,7 +5437,7 @@ window.addEventListener("DOMContentLoaded", () => {
         const im = document.createElement("img");
         im.className = "pp-platimg";
         im.alt = "";
-        im.src = cardImgSrc(pid, (typeof CORES !== "undefined" && CORES && CORES[pid]) || {});
+        im.src = cardImgSrc(dbPid, (typeof CORES !== "undefined" && CORES && CORES[dbPid]) || {});
         preview.appendChild(im);
         const n = document.createElement("div");
         n.className = "pp-note";
@@ -5457,7 +5495,7 @@ window.addEventListener("DOMContentLoaded", () => {
         const { cell, lb } = addCell("Library");
         const im = document.createElement("img");
         im.alt = "";
-        im.src = cardImgSrc(pid, (typeof CORES !== "undefined" && CORES && CORES[pid]) || {});
+        im.src = cardImgSrc(dbPid, (typeof CORES !== "undefined" && CORES && CORES[dbPid]) || {});
         cell.insertBefore(im, lb);
         cell.addEventListener("click", async () => {
           try {
@@ -5572,7 +5610,7 @@ window.addEventListener("DOMContentLoaded", () => {
   function mkOptBtn(pid, b){
     const ob = document.createElement("button");
     ob.type = "button"; ob.className = "pilot-optbtn"; ob.dataset.pid = pid; ob.textContent = "Options"; ob.style.display = "none"; ob.title = "Options for this core";
-    ob.addEventListener("click", async (e) => { e.preventDefault(); e.stopPropagation(); const map = await loadPlat2Core(); const core = map[pid]; if (core) openCorePopup(pid, core); });
+    ob.addEventListener("click", async (e) => { e.preventDefault(); e.stopPropagation(); const core = await resolveCore(pid); if (core) openCorePopup(pid, core); });
     b._opt = ob;
     return ob;
   }
@@ -5630,8 +5668,7 @@ window.addEventListener("DOMContentLoaded", () => {
     }
   }
   async function updateCvBtn(pid, b){
-    const map = await loadPlat2Core();
-    const core = map[pid];
+    const core = await resolveCore(pid);
     const lab = b._lab, ob = b._opt;
     if (!core){ b.textContent = "—"; b.disabled = true; b.title = "No downloadable core in the Library"; b.style.display = ""; b.dataset.inst = ""; if (lab) lab.style.display = "none"; if (ob) ob.style.display = "none"; return; }
     if (!SD){ b.textContent = "⬇ Install core"; b.disabled = true; b.style.display = ""; b.dataset.inst = ""; if (lab) lab.style.display = "none"; if (ob) ob.style.display = "none"; return; }
@@ -5652,8 +5689,7 @@ window.addEventListener("DOMContentLoaded", () => {
   function refreshCvBtns(){ document.querySelectorAll(".pilot-rowbtn[data-pid]").forEach(b => updateCvBtn(b.dataset.pid, b)); }
   async function cvAction(pid, b){
     if (!SD){ alert("Pick the SD card in the yellow bar first."); return; }
-    const map = await loadPlat2Core();
-    const core = map[pid];
+    const core = await resolveCore(pid);
     if (!core) return;
     if (await coreState(core.coreId)){ openCorePopup(pid, core); return; }
     b.disabled = true;
