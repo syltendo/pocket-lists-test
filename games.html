@@ -4039,7 +4039,7 @@ window.addEventListener("DOMContentLoaded", () => {
     else if (!ready()) plog("Pick the SD card and your ROM library in the yellow bar at the top first.");
     else {
       const main = (r.versions || [])[0] || { set: r.set, title: r.title };
-      plog("Ready: " + r.title + " — core " + (r.platforms || ["?"])[0] + ", ROM " + main.set + ".rom, genre folder \"" + (r.genre_top || r.genre || "Other") + "\".");
+      plog("Ready: " + r.title + " — core " + (r.platforms || ["?"])[0] + ", ROM " + main.set + ".rom, " + (localStorage.getItem("padb_pilot_genre") ? "genre folder \"" + (r.genre_top || r.genre || "Other") + "\"" : "release layout") + ".");
     }
     syncBtn();
   };
@@ -4051,7 +4051,12 @@ window.addEventListener("DOMContentLoaded", () => {
     const mk = (id, label) => { const x = document.createElement("button"); x.type = "button"; x.id = id; x.textContent = label; return x; };
     const sdB = mk("pilot-sd", "💾 SD card…"), libB = mk("pilot-lib", "🗂 ROM library…");
     const st = document.createElement("span"); st.className = "pstat"; st.id = "pilot-status"; st.textContent = "no card chosen";
-    b.append(sdB, libB, st);
+    const gl = document.createElement("label"); gl.style.cssText = "display:inline-flex;align-items:center;gap:4px;cursor:pointer";
+    const gcb = document.createElement("input"); gcb.type = "checkbox"; gcb.id = "pilot-genre";
+    gcb.checked = !!localStorage.getItem("padb_pilot_genre");
+    gcb.addEventListener("change", () => { if (gcb.checked) localStorage.setItem("padb_pilot_genre", "1"); else localStorage.removeItem("padb_pilot_genre"); });
+    gl.append(gcb, document.createTextNode("File by genre"));
+    b.append(sdB, libB, gl, st);
     const setStatus = () => { st.textContent = (SD ? "SD: " + SD.name : "no card") + " · " + (LIB ? "library: " + LIB.name : "no library"); };
     sdB.addEventListener("click", async () => {
       try { SD = await window.showDirectoryPicker({ mode: "readwrite" }); setStatus(); if (CUR) window.pilotOnShow(CUR); decorateRows(); refreshRowStates(); refreshCvBtns(); } catch (e) {}
@@ -4174,14 +4179,16 @@ window.addEventListener("DOMContentLoaded", () => {
       L("Core installed (" + n + " files). Platforms/ and Presets/ untouched.", "ok");
     }
     const jsonName = main.title + ".json";
-    const srcJson = files.get("Assets/" + pid + "/" + core.coreId + "/" + jsonName)
-                 || files.get("Assets/" + pid + "/" + core.coreId + "/_alternatives/" + jsonName);
+    const relKey = "Assets/" + pid + "/" + core.coreId + "/" + jsonName;
+    const altKey = "Assets/" + pid + "/" + core.coreId + "/_alternatives/" + jsonName;
+    const srcJson = files.get(relKey) || files.get(altKey);
     if (!srcJson) L("Instance JSON \"" + jsonName + "\" not found in the core release.", "err");
     else {
-      const parts = ["Assets", pid, genre, jsonName];
+      const byGenre = !!localStorage.getItem("padb_pilot_genre");
+      const parts = byGenre ? ["Assets", pid, genre, jsonName] : (files.get(relKey) ? relKey : altKey).split("/");
       const ex = await getFileH(await getDir(SD, parts.slice(0, -1), false), jsonName);
-      if (ex && (await ex.getFile()).size === srcJson.length) L("Instance JSON already in \"" + genre + "\" — left as is.");
-      else { await writeFile(SD, parts, srcJson); L("Instance JSON → Assets/" + pid + "/" + genre + "/" + jsonName, "ok"); }
+      if (ex && (await ex.getFile()).size === srcJson.length) L("Instance JSON already at " + parts.slice(0, -1).join("/") + "/ — left as is.");
+      else { await writeFile(SD, parts, srcJson); L("Instance JSON → " + parts.join("/"), "ok"); }
     }
     const commonDir = await getDir(SD, ["Assets", pid, "common"], true);
     const destRom = await getFileH(commonDir, romName);
