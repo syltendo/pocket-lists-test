@@ -5178,10 +5178,8 @@ window.addEventListener("DOMContentLoaded", () => {
       const g = genreOf(name);
       if (g && await moveOnCard(["Assets", pid, coreId, name], ["Assets", pid, coreId, g, name])) moved++; else left++;
     }
-    for (const name of await listJsons(["Assets", pid, coreId, "_alternatives"])){
-      const g = genreOf(name);
-      if (g && await moveOnCard(["Assets", pid, coreId, "_alternatives", name], ["Assets", pid, coreId, g, "_alternatives", name])) moved++; else left++;
-    }
+    // _alternatives reste a la racine du core : seuls les jeux
+    // principaux partent dans les dossiers de genre (Syl, 2026-12-10).
     if (!moved && !left) L("No instance JSONs found in " + coreId + "/ — nothing to file.", "err");
     else L("Filed " + moved + " JSON(s) by genre for " + coreId + (left ? " (" + left + " left in place — no genre known)" : "") + ".", moved ? "ok" : undefined);
     invalidateScan(dbPid);
