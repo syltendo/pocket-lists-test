@@ -4058,6 +4058,14 @@ window.addEventListener("DOMContentLoaded", () => {
   .dmf-neon{filter:saturate(1.65) contrast(1.12) hue-rotate(-12deg)}
   .dmf-vf{filter:sepia(.6) hue-rotate(72deg) saturate(1.7) brightness(1.12)}
   .pp-platimg{width:100%;border-radius:8px;border:1px solid var(--line);background:#0a0a0a;display:block}
+  .pp-gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin:8px 0 4px}
+  .pp-galcell{border:1px solid var(--line);border-radius:9px;padding:6px;cursor:pointer;background:var(--panel2);text-align:center}
+  .pp-galcell:hover{border-color:var(--accent)}
+  .pp-galcell.sel{border-color:#3fb68b}
+  .pp-galcell.err{opacity:.5;cursor:default}
+  .pp-galcell canvas,.pp-galcell img{width:100%;aspect-ratio:521/165;object-fit:cover;display:block;border-radius:5px;background:#111}
+  .pp-gallb{font-size:11.5px;margin-top:5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pp-galcell.sel .pp-gallb{color:#3fb68b}
   .pp-form{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;margin-top:12px}
   .pp-form label{font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:4px}
   .pp-form input{background:var(--panel2);border:1px solid var(--line);border-radius:7px;color:var(--text);padding:6px 8px;font:inherit;font-size:13.5px}
@@ -5202,6 +5210,98 @@ window.addEventListener("DOMContentLoaded", () => {
     body.appendChild(note);
   }
   // --- Platforme : image + definition (Platforms/<pid>.json) ---
+  // --- Packs d'images plateforme : les memes que Pocket Sync --------
+  // Liste + zip fusionne heberges par Pocket Sync (GitHub Pages, CORS
+  // ouvert). Le zip fait 74 Mo : on ne telecharge jamais tout, on lit
+  // son repertoire central puis chaque image par requetes Range.
+  const PACKS_URL = "https://neil-morrison44.github.io/pocket-sync/image_packs.json";
+  const PACKS_ZIP = "https://neil-morrison44.github.io/pocket-sync/platforms.zip";
+  let packListPromise = null, packDirPromise = null;
+  const packBinCache = new Map();
+  async function loadPackList(){
+    if (!packListPromise) packListPromise = (async () => {
+      const packs = await (await fetch(PACKS_URL)).json();
+      // Le pack de Syl est dans la liste pupdate mais pas encore dans
+      // celle de Pocket Sync : on l'ajoute via son repo GitHub.
+      try {
+        const files = await (await fetch("https://api.github.com/repos/syltendo/pocket-platform-images/contents/Platforms/_images")).json();
+        const pids = files.filter(f => f.name.endsWith(".bin")).map(f => f.name.slice(0, -4));
+        if (pids.length) packs.push({ owner: "syltendo", repository: "pocket-platform-images", variant: "", image_platforms: pids, extra: true });
+      } catch (e) {}
+      return packs;
+    })();
+    return packListPromise;
+  }
+  async function rangeBytes(url, start, end){
+    const r = await fetch(url, { headers: { Range: "bytes=" + start + "-" + end } });
+    if (r.status !== 206) throw new Error("range request failed (HTTP " + r.status + ")");
+    return new Uint8Array(await r.arrayBuffer());
+  }
+  async function packZipDirectory(){
+    if (!packDirPromise) packDirPromise = (async () => {
+      const head = await fetch(PACKS_ZIP, { method: "HEAD" });
+      const size = parseInt(head.headers.get("content-length"), 10);
+      const tailLen = Math.min(size, 131072);
+      const tail = await rangeBytes(PACKS_ZIP, size - tailLen, size - 1);
+      const dv = new DataView(tail.buffer, tail.byteOffset, tail.byteLength);
+      let eocd = -1;
+      for (let i = tail.length - 22; i >= 0; i--){ if (dv.getUint32(i, true) === 0x06054b50){ eocd = i; break; } }
+      if (eocd < 0) throw new Error("platforms.zip: end of directory not found");
+      const count = dv.getUint16(eocd + 10, true);
+      const cdSize = dv.getUint32(eocd + 12, true);
+      const cdOff = dv.getUint32(eocd + 16, true);
+      let cd = tail, cdBase = size - tailLen;
+      if (cdOff < cdBase){ cd = await rangeBytes(PACKS_ZIP, cdOff, cdOff + cdSize - 1); cdBase = cdOff; }
+      const cdv = new DataView(cd.buffer, cd.byteOffset, cd.byteLength);
+      const map = new Map();
+      let off = cdOff - cdBase;
+      for (let n = 0; n < count; n++){
+        if (cdv.getUint32(off, true) !== 0x02014b50) break;
+        const method = cdv.getUint16(off + 10, true), csize = cdv.getUint32(off + 20, true);
+        const nlen = cdv.getUint16(off + 28, true), elen = cdv.getUint16(off + 30, true), clen = cdv.getUint16(off + 32, true);
+        const lho = cdv.getUint32(off + 42, true);
+        const name = new TextDecoder().decode(cd.slice(off + 46, off + 46 + nlen));
+        map.set(name, { method, csize, lho });
+        off += 46 + nlen + elen + clen;
+      }
+      return map;
+    })();
+    return packDirPromise;
+  }
+  async function packEntryBytes(entry){
+    const chunk = await rangeBytes(PACKS_ZIP, entry.lho, entry.lho + 30 + 1024 + entry.csize - 1);
+    const dv = new DataView(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+    const nlen = dv.getUint16(26, true), elen = dv.getUint16(28, true);
+    const start = 30 + nlen + elen;
+    const comp = chunk.slice(start, start + entry.csize);
+    if (entry.method === 0) return comp;
+    const stream = new Blob([comp]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  }
+  async function fetchPackBin(pack, pid){
+    const key = pack.owner + "/" + pack.repository + "/" + (pack.variant || "") + ":" + pid;
+    if (packBinCache.has(key)) return packBinCache.get(key);
+    let bytes = null;
+    if (pack.extra){
+      const rel = await (await fetch("https://api.github.com/repos/" + pack.owner + "/" + pack.repository + "/releases/latest")).json();
+      const asset = (rel.assets || []).find(a => a.name.endsWith(".zip"));
+      if (!asset) throw new Error("no zip in the latest release");
+      const files = await unzip(await fetchZipBytes(asset.browser_download_url));
+      bytes = files.get("Platforms/_images/" + pid + ".bin") || null;
+    } else {
+      const dir = await packZipDirectory();
+      const entry = dir.get(pack.owner + "__" + pack.repository + "__" + (pack.variant || "default") + "/Platforms/_images/" + pid + ".bin");
+      if (entry) bytes = await packEntryBytes(entry);
+    }
+    packBinCache.set(key, bytes);
+    return bytes;
+  }
+  function packLabel(pack, siblings){
+    let label = pack.owner;
+    if (siblings > 1 && pack.variant)
+      label += " · " + pack.variant.replace(/^pocket-platform-overrides-/, "").replace(/_/g, " ");
+    return label;
+  }
   async function buildPlatSection(pid, core, wrap, collect){
     const body = ppSection(wrap, "Platform");
     body.parentElement.classList.add("pp-sec-wide");
@@ -5242,20 +5342,88 @@ window.addEventListener("DOMContentLoaded", () => {
       await showBin();
       collect("✓ Platform image written to Platforms/_images/" + pid + ".bin (171,930 B).", "ok");
     };
-    const libBtn = document.createElement("button");
-    libBtn.type = "button";
-    libBtn.textContent = "Use the Library image";
-    libBtn.addEventListener("click", async () => {
-      libBtn.disabled = true;
-      try {
-        const im = new Image();
-        im.crossOrigin = "anonymous";
+    // Galerie : toutes les images disponibles pour cette plateforme
+    // (carte, Library, packs Pocket Sync), cliquer pour appliquer.
+    const galHead = document.createElement("div");
+    galHead.className = "pp-note";
+    galHead.textContent = "Platform images — click one to put it on the card:";
+    body.appendChild(galHead);
+    const gal = document.createElement("div");
+    gal.className = "pp-gal";
+    body.appendChild(gal);
+    const markSel = (cell) => { gal.querySelectorAll(".pp-galcell").forEach(c => c.classList.toggle("sel", c === cell)); };
+    const addCell = (label, title) => {
+      const cell = document.createElement("div");
+      cell.className = "pp-galcell";
+      cell.title = title || label;
+      const lb = document.createElement("div");
+      lb.className = "pp-gallb";
+      lb.textContent = label;
+      cell.appendChild(lb);
+      gal.appendChild(cell);
+      return { cell, lb };
+    };
+    (async () => {
+      const cardBin = await readCardFile(["Platforms", "_images", pid + ".bin"]);
+      let cardBytes = null;
+      if (cardBin && cardBin.size === 171930){
+        cardBytes = new Uint8Array(await cardBin.arrayBuffer());
+        const { cell, lb } = addCell("On the card");
+        cell.insertBefore(decodePlatBin(cardBytes), lb);
+        cell.classList.add("sel");
+      }
+      if (typeof cardImgSrc === "function"){
+        const { cell, lb } = addCell("Library");
+        const im = document.createElement("img");
+        im.alt = "";
         im.src = cardImgSrc(pid, (typeof CORES !== "undefined" && CORES && CORES[pid]) || {});
-        await im.decode();
-        await applyImage(im);
-      } catch (e) { collect("Could not load the Library image: " + e.message, "err"); }
-      libBtn.disabled = false;
-    });
+        cell.insertBefore(im, lb);
+        cell.addEventListener("click", async () => {
+          try {
+            const full = new Image();
+            full.crossOrigin = "anonymous";
+            full.src = im.src;
+            await full.decode();
+            await applyImage(full);
+            markSel(cell);
+          } catch (e) { collect("Could not load the Library image: " + e.message, "err"); }
+        });
+      }
+      let packs;
+      try { packs = (await loadPackList()).filter(p => (p.image_platforms || []).includes(pid)); }
+      catch (e) { galHead.textContent = "Could not load the image pack list: " + e.message; return; }
+      if (!packs.length){
+        const n = document.createElement("div");
+        n.className = "pp-note";
+        n.textContent = "No image pack covers this platform yet.";
+        gal.after(n);
+        return;
+      }
+      const byOwner = {};
+      packs.forEach(p => { byOwner[p.owner] = (byOwner[p.owner] || 0) + 1; });
+      await Promise.all(packs.map(async (pack) => {
+        const label = packLabel(pack, byOwner[pack.owner]);
+        const { cell, lb } = addCell(label, pack.owner + "/" + pack.repository + (pack.variant ? " (" + pack.variant + ")" : ""));
+        lb.textContent = label + " …";
+        try {
+          const bytes = await fetchPackBin(pack, pid);
+          if (!bytes || bytes.length !== 171930){ cell.remove(); return; }
+          cell.insertBefore(decodePlatBin(bytes), lb);
+          lb.textContent = label;
+          if (cardBytes && bytes.every((b, i) => b === cardBytes[i])) markSel(cell);
+          cell.addEventListener("click", async () => {
+            await writeFile(SD, ["Platforms", "_images", pid + ".bin"], bytes);
+            await showBin();
+            markSel(cell);
+            collect("✓ Platform image (" + label + ") written to Platforms/_images/" + pid + ".bin.", "ok");
+          });
+        } catch (e) {
+          lb.textContent = label + " ✗";
+          cell.title += " — " + e.message;
+          cell.classList.add("err");
+        }
+      }));
+    })();
     const upBtn = document.createElement("button");
     upBtn.type = "button";
     upBtn.textContent = "Upload an image…";
@@ -5275,7 +5443,6 @@ window.addEventListener("DOMContentLoaded", () => {
       URL.revokeObjectURL(im.src);
       fileIn.value = "";
     });
-    btnrow.appendChild(libBtn);
     btnrow.appendChild(upBtn);
     btnrow.appendChild(fileIn);
     body.appendChild(btnrow);
