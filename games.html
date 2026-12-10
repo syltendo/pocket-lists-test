@@ -4076,7 +4076,8 @@ window.addEventListener("DOMContentLoaded", () => {
   #lb2-pilotlog .ok{color:var(--green,#3fb68b)} #lb2-pilotlog .err{color:#ff6b6b}
   .pilot-rowbtn,.pilot-optbtn{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:4px 10px;font-size:12.5px;cursor:pointer;white-space:nowrap}
   .pilot-rowbtn:hover:not(:disabled),.pilot-optbtn:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
-  .pilot-rowbtn.on{border-color:#3fb68b;color:#3fb68b}
+  .pilot-rowbtn.on{background:var(--hl);border-color:var(--hl);color:var(--hl-text);font-weight:600}
+  .pilot-rowbtn.on:hover:not(:disabled){border-color:var(--hl-deep);color:var(--hl-text);filter:brightness(1.05)}
   .pilot-rowbtn.srcmiss{opacity:.55}
   .pilot-rowbtn:disabled,.pilot-optbtn:disabled{opacity:.45;cursor:default}
   .pilot-cvbox{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
