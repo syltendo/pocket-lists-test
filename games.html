@@ -4757,20 +4757,35 @@ window.addEventListener("DOMContentLoaded", () => {
     try { files = await unzip(await fetchZipBytes(core.url, (loaded, total) => { if (prog) prog.update(total ? loaded / total : null, "Downloading " + core.coreId + "… " + fmtMB(loaded) + (total ? " / " + fmtMB(total) : "")); })); }
     catch (e) { if (prog) prog.done(); L("Could not download/unzip the core release: " + e.message, "err"); return false; }
     const coreDir = await getDir(SD, ["Cores", core.coreId], false);
-    if (coreDir && await getFileH(coreDir, "core.json")) L("Core already on the card — left as is.");
+    // Certains zips embarquent plusieurs cores (CPS-3 : 3 cores, 1 zip).
+    // N'installer que celui du jeu — sinon Pocket Sync reclame les
+    // fichiers plateforme des cores freres ("Missing platform file").
+    const ownCore = [...files.keys()].some(p => p.startsWith("Cores/" + core.coreId + "/"));
+    const todo = [];
+    const coreWasThere = !!(coreDir && await getFileH(coreDir, "core.json"));
+    if (coreWasThere) L("Core already on the card — left as is.");
     else {
-      const todo = [...files].filter(([path]) => path.startsWith("Cores/") || path.startsWith("Assets/" + pid + "/common/"));
-      const platPath = "Platforms/" + pid + ".json";
-      if (files.has(platPath)){
-        const pdir = await getDir(SD, ["Platforms"], false);
-        if (!(pdir && await getFileH(pdir, pid + ".json"))) todo.push([platPath, files.get(platPath)]);
-      }
+      todo.push(...[...files].filter(([path]) =>
+        (ownCore ? path.startsWith("Cores/" + core.coreId + "/") : path.startsWith("Cores/")) ||
+        path.startsWith("Assets/" + pid + "/common/")));
+    }
+    // Fichier plateforme : cree s'il manque, jamais ecrase — meme si le
+    // core etait deja la (repare les cartes classees avant ce fix).
+    const platPaths = ownCore ? ["Platforms/" + pid + ".json"]
+      : [...files.keys()].filter(p => p.startsWith("Platforms/") && p.endsWith(".json") && !p.startsWith("Platforms/_images/"));
+    for (const platPath of platPaths){
+      if (!files.has(platPath)) continue;
+      const fn = platPath.split("/").pop();
+      const pdir = await getDir(SD, ["Platforms"], false);
+      if (!(pdir && await getFileH(pdir, fn))) todo.push([platPath, files.get(platPath)]);
+    }
+    if (todo.length){
       let n = 0;
       for (const [path, data] of todo){
         await writeFile(SD, path.split("/"), data); n++;
         if (prog) prog.update(n / todo.length, "Writing core files " + n + "/" + todo.length);
       }
-      L("Core installed (" + n + " files). Existing platform files and Presets/ untouched.", "ok");
+      L(coreWasThere ? "Missing platform file added." : "Core installed (" + n + " files). Existing platform files and Presets/ untouched.", "ok");
     }
     let jsonName = main.title + ".json";
     let relKey = "Assets/" + pid + "/" + core.coreId + "/" + jsonName;
@@ -5107,13 +5122,21 @@ window.addEventListener("DOMContentLoaded", () => {
     const L = logFn || plog;
     const core = await resolveCore(pid);
     if (!core){ L("No downloadable core in the Library for " + pid + ".", "err"); return false; }
-    if (await coreState(core.coreId)){ L(core.coreId + " is already installed.", "ok"); return true; }
+    const already = await coreState(core.coreId);
     let files;
     try { files = await unzip(await fetchZipBytes(core.url, (loaded, total) => { if (prog) prog.update(total ? loaded / total : null, "Downloading " + core.coreId + "… " + fmtMB(loaded) + (total ? " / " + fmtMB(total) : "")); })); }
     catch (e) { if (prog) prog.done(); L("Download failed for " + core.coreId + ": " + e.message, "err"); return false; }
-    const todo = [...files].filter(([path]) => {
+    // Zip multi-cores (CPS-3) : n'installer que ce core, sa plateforme
+    // et ses assets — pas les cores freres (Pocket Sync reclamerait
+    // leurs fichiers plateforme).
+    const ownCore = [...files.keys()].some(p => p.startsWith("Cores/" + core.coreId + "/"));
+    const realPid = core.pid || pid;
+    const todo = already ? [] : [...files].filter(([path]) => {
       if (path.startsWith("Presets/")) return false;
-      return path.startsWith("Cores/") || path.startsWith("Assets/") || path.startsWith("Platforms/_images/");
+      if (!ownCore) return path.startsWith("Cores/") || path.startsWith("Assets/") || path.startsWith("Platforms/_images/");
+      return path.startsWith("Cores/" + core.coreId + "/") ||
+             path.startsWith("Assets/" + realPid + "/") ||
+             path === "Platforms/_images/" + realPid + ".bin";
     });
     // Fichiers plateforme : jamais ecrases (les noms personnalises de
     // l'utilisateur restent intacts), mais un fichier absent est cree —
@@ -5122,6 +5145,7 @@ window.addEventListener("DOMContentLoaded", () => {
     let platKept = 0;
     for (const [path, data] of files){
       if (!(path.startsWith("Platforms/") && path.endsWith(".json") && !path.startsWith("Platforms/_images/"))) continue;
+      if (ownCore && path !== "Platforms/" + realPid + ".json") continue;
       const parts = path.split("/");
       const dir = await getDir(SD, parts.slice(0, -1), false);
       if (dir && await getFileH(dir, parts[parts.length - 1])) platKept++;
@@ -5134,7 +5158,8 @@ window.addEventListener("DOMContentLoaded", () => {
       if (prog) prog.update(n / all.length, "Writing files " + n + "/" + all.length + " — " + core.coreId);
     }
     if (prog) prog.done();
-    L(core.coreId + " installed (" + n + " files" + (platTodo.length ? "; " + platTodo.length + " platform file(s) added" : "") + (platKept ? "; " + platKept + " platform file(s) already on the card, kept" : "") + "; Presets/ skipped).", "ok");
+    if (already) L(core.coreId + " is already installed" + (platTodo.length ? " — missing platform file added." : "."), "ok");
+    else L(core.coreId + " installed (" + n + " files" + (platTodo.length ? "; " + platTodo.length + " platform file(s) added" : "") + (platKept ? "; " + platKept + " platform file(s) already on the card, kept" : "") + "; Presets/ skipped).", "ok");
     return true;
   }
   async function uninstallCore(coreId, logFn){
