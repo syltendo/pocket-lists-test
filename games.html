@@ -4102,6 +4102,7 @@ window.addEventListener("DOMContentLoaded", () => {
   .ask-actions button{font:inherit;font-size:14px;padding:9px 18px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);color:var(--text);cursor:pointer}
   .ask-panel.pilot-imgpop{max-width:720px;max-height:88vh;overflow-y:auto}
   .pilot-imgpop h3{margin:0 0 6px;font-size:17px}
+  .pilot-shared-warn{color:#ffb02e}
   .pilot-imgpop .pp-status{margin:8px 0 0}
   .ask-msg{font-size:15px;line-height:1.5;white-space:pre-line;margin-bottom:20px}
   .ask-check{display:flex;gap:8px;align-items:flex-start;font-size:14px;line-height:1.45;margin:-8px 0 20px;cursor:pointer}
@@ -5770,10 +5771,17 @@ window.addEventListener("DOMContentLoaded", () => {
     panel.appendChild(h);
     const shared = sharedCoresFor(pid);
     if (shared.length > 1){
-      const n = document.createElement("div");
-      n.className = "pp-note";
-      n.textContent = "This platform image is shared by the cores " + shared.join(" and ") + " — changing it will modify all of them.";
-      panel.appendChild(n);
+      const installed = [];
+      for (const id of shared) if (await coreState(id)) installed.push(id);
+      const others = installed.filter(id => id !== core.coreId);
+      if (others.length){
+        const n = document.createElement("div");
+        n.className = "pp-note pilot-shared-warn";
+        n.textContent = installed.length > 1
+          ? "⚠ This platform image is shared by the cores " + installed.join(" and ") + " — changing it will modify all of them."
+          : "⚠ This platform image is used by the installed core " + others[0] + " — changing it will modify that core too.";
+        panel.appendChild(n);
+      }
     }
     const body = document.createElement("div");
     panel.appendChild(body);
