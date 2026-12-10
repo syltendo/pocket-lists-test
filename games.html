@@ -4063,6 +4063,9 @@ window.addEventListener("DOMContentLoaded", () => {
   .pilot-corepill-btn:hover:not(:disabled){filter:brightness(1.08)}
   .pilot-corepill-btn:disabled{opacity:.5;cursor:default}
   .pilot-corepill-inst{display:inline-block;font-size:12.5px;font-weight:600;color:#3fb68b;margin-left:8px;vertical-align:3px;white-space:nowrap}
+  .pilot-corepill-uninstall{font:inherit;font-size:12.5px;padding:4px 12px;border-radius:7px;border:1px solid var(--line);background:var(--panel2);color:var(--text);cursor:pointer;margin-left:8px;vertical-align:3px;white-space:nowrap}
+  .pilot-corepill-uninstall:hover:not(:disabled){border-color:#ff6b6b;color:#ff6b6b}
+  .pilot-corepill-uninstall:disabled{opacity:.5;cursor:default}
   #pilot-coreopts .pp-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
   #pilot-coreopts .pp-actions button{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font:inherit;font-size:13.5px;cursor:pointer}
   #pilot-coreopts .pp-actions button:hover:not(:disabled){border-color:var(--accent)}
@@ -5035,9 +5038,12 @@ window.addEventListener("DOMContentLoaded", () => {
       const tdTitle = tr.querySelector("td.title");
       if (!tdTitle) continue;
       const act = document.createElement("div"); act.className = "pilot-rowact";
+      const lab = document.createElement("span"); lab.className = "pilot-installed"; lab.textContent = "✓ Installed"; lab.style.display = "none";
       const b = document.createElement("button");
       b.type = "button"; b.className = "pilot-rowbtn"; b.dataset.key = key; b.textContent = "⬇ Install";
+      b._lab = lab;
       b.addEventListener("click", e => { e.stopPropagation(); rowAction(key, b); });
+      act.appendChild(lab);
       act.appendChild(b);
       tdTitle.appendChild(act);
       const g = recByKey(key);
@@ -5052,7 +5058,8 @@ window.addEventListener("DOMContentLoaded", () => {
     const inst = await gameInstalled(g, scan);
     const main = (g.versions || [])[0] || { set: g.set };
     const srcMissing = !inst && LIBINDEX && main.set && !LIBINDEX.has((main.set + ".rom").toLowerCase()) && !LIBINDEX.has((main.set + ".zip").toLowerCase());
-    b.textContent = inst ? "✓ Installed — Remove" : srcMissing ? "⬇ Install ⚠" : "⬇ Install";
+    b.textContent = inst ? "Remove" : srcMissing ? "⬇ Install ⚠" : "⬇ Install";
+    if (b._lab) b._lab.style.display = inst ? "" : "none";
     b.classList.toggle("on", inst);
     b.classList.toggle("srcmiss", !!srcMissing);
     b.title = srcMissing ? "ROM source not in your library — needs " + main.set + ".rom (or " + main.set + ".zip for Jotego cores)" : "";
@@ -5310,7 +5317,17 @@ window.addEventListener("DOMContentLoaded", () => {
       if (inst){
         const s = document.createElement("span");
         s.className = "pilot-corepill-inst"; s.textContent = "✓ Core installed";
-        pill.replaceWith(s);
+        const ub = document.createElement("button");
+        ub.type = "button"; ub.className = "pilot-corepill-uninstall"; ub.textContent = "Uninstall";
+        ub.title = "Remove " + core.coreId + " from the SD card";
+        ub.addEventListener("click", async () => {
+          if (!(await askConfirm("Remove the core " + core.coreId + "?\n\nIts Assets (ROMs and JSONs) stay on the card.", "Remove core", true))) return;
+          ub.disabled = true;
+          await uninstallCore(core.coreId, batchLog);
+          refreshCvBtns(); refreshRowStates();
+          if (typeof renderCoreHead === "function") renderCoreHead();
+        });
+        pill.replaceWith(s, ub);
       } else {
         const b = document.createElement("button");
         b.type = "button"; b.className = "pilot-corepill-btn"; b.textContent = "⬇ Install core";
@@ -5342,12 +5359,6 @@ window.addEventListener("DOMContentLoaded", () => {
     if (!inst){ wrap.remove(); return; }
     mk("📁 File by genre", () => fileCoreByGenre(pid, core, collect));
     mk("↩ Back to release layout", () => unfileCore(pid, core, collect));
-    mk("🗑 Uninstall core", async () => {
-      if (!(await askConfirm("Remove the core " + core.coreId + "?\n\nIts Assets (ROMs and JSONs) stay on the card.", "Remove core", true))) return;
-      await uninstallCore(core.coreId, batchLog);
-      refreshCvBtns(); refreshRowStates();
-      if (typeof renderCoreHead === "function") renderCoreHead();
-    });
     try {
       await buildPlatSection(pid, core, wrap, collect);
       if (token !== coreOptsToken) return;
