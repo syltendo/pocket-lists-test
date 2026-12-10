@@ -4008,9 +4008,12 @@ window.addEventListener("DOMContentLoaded", () => {
   .pilot-auth a{color:var(--muted)}
   #pilot-popup{position:fixed;inset:0;z-index:120;display:flex;align-items:center;justify-content:center}
   #pilot-popup .pp-back{position:absolute;inset:0;background:rgba(0,0,0,.55)}
-  #pilot-popup .pp-panel{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px 22px;max-width:700px;max-height:88vh;overflow-y:auto;width:calc(100% - 40px);box-shadow:0 18px 50px rgba(0,0,0,.5)}
+  #pilot-popup .pp-panel{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px 22px;max-width:860px;max-height:88vh;overflow-y:auto;width:calc(100% - 40px);box-shadow:0 18px 50px rgba(0,0,0,.5)}
   #pilot-popup .pp-meta{color:var(--muted);font-size:13px;margin:-8px 0 14px}
+  #pilot-popup .pp-sections{display:grid;grid-template-columns:1fr 1fr;column-gap:26px}
   #pilot-popup .pp-sec{margin-top:20px;border-top:1px solid var(--line);padding-top:14px}
+  #pilot-popup .pp-sec-wide{grid-column:1/-1}
+  @media (max-width:680px){ #pilot-popup .pp-sections{grid-template-columns:1fr} }
   #pilot-popup .pp-sec h4{margin:0 0 10px;font-size:14px}
   #pilot-popup .pp-note{color:var(--muted);font-size:12px;margin-top:8px}
   .pp-req{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px dashed var(--line);font-size:13px}
@@ -4021,14 +4024,16 @@ window.addEventListener("DOMContentLoaded", () => {
   .pp-req button{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:4px 10px;font-size:12.5px;cursor:pointer;white-space:nowrap}
   .pp-req button:hover:not(:disabled){border-color:var(--accent)}
   .pp-req button:disabled{opacity:.45}
-  .pp-dmgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:8px}
-  .pp-dm{border:1px solid var(--line);border-radius:9px;padding:5px;cursor:pointer;background:var(--panel2);text-align:center}
-  .pp-dm .im{position:relative;border-radius:5px;overflow:hidden;aspect-ratio:4/3;background:#111}
-  .pp-dm img{width:100%;height:100%;object-fit:cover;display:block}
-  .pp-dm .scan{position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(0,0,0,.25) 0 1px,transparent 1px 3px);pointer-events:none}
-  .pp-dm .lb{font-size:11px;margin-top:5px;line-height:1.25;color:var(--muted)}
-  .pp-dm.on{border-color:#3fb68b}
-  .pp-dm.on .lb{color:#3fb68b}
+  .pp-dmprev{position:relative;border-radius:9px;overflow:hidden;aspect-ratio:4/3;background:#111;border:1px solid var(--line);margin-bottom:10px}
+  .pp-dmprev img{width:100%;height:100%;object-fit:cover;display:block}
+  .pp-dmprev .scan{position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(0,0,0,.25) 0 1px,transparent 1px 3px);pointer-events:none}
+  .pp-dmprev .pp-dmcap{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.55);color:#fff;font-size:12px;padding:4px 8px}
+  .pp-dmlist{display:flex;flex-direction:column;gap:2px;max-height:308px;overflow-y:auto}
+  .pp-dmrow{display:flex;align-items:center;gap:8px;padding:4px 6px;border-radius:7px;cursor:pointer;font-size:13px}
+  .pp-dmrow:hover{background:var(--panel2)}
+  .pp-dmrow.previewing{outline:1px solid var(--accent);outline-offset:-1px}
+  .pp-dmrow input{accent-color:var(--accent);width:15px;height:15px;cursor:pointer;flex:none}
+  .pp-dmrow span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .dmf-crt{filter:saturate(1.16) contrast(1.06)}
   .dmf-gray{filter:grayscale(1) contrast(.92)}
   .dmf-dmg{filter:sepia(1) hue-rotate(38deg) saturate(1.7) contrast(.95)}
@@ -4876,42 +4881,71 @@ window.addEventListener("DOMContentLoaded", () => {
       const rec = DATA.find(r => (r.platforms || []).some(p => ppid(p) === pid) && r.snap);
       if (rec){ snap = snapUrl(rec.snap); snapTitle = rec.title; }
     }
-    const grid = document.createElement("div");
-    grid.className = "pp-dmgrid";
+    // Un seul apercu : il reflete le mode choisi dans la liste (clic sur
+    // une ligne), les coches activent/desactivent les modes pour de vrai.
+    const prev = document.createElement("div");
+    prev.className = "pp-dmprev";
+    prev.innerHTML = (snap ? '<img alt="" crossorigin="anonymous">' : "") + '<div class="scan"></div><div class="pp-dmcap"></div>';
+    const pimg = prev.querySelector("img");
+    if (pimg) pimg.src = snap;
+    const scan = prev.querySelector(".scan");
+    const cap = prev.querySelector(".pp-dmcap");
+    body.appendChild(prev);
+    const list = document.createElement("div");
+    list.className = "pp-dmlist";
+    body.appendChild(list);
     const warn = document.createElement("div");
     warn.className = "pp-note";
+    body.appendChild(warn);
     const syncWarn = () => { warn.textContent = active.size > 16 ? "Cores only support up to 16 display modes, you have " + active.size + " selected." : ""; };
-    for (const [name, id, needsCore, cls] of DMODES){
-      const cell = document.createElement("div");
-      cell.className = "pp-dm" + (active.has(id) ? " on" : "");
-      cell.innerHTML = '<div class="im">' + (snap ? '<img alt="" crossorigin="anonymous">' : "") + (id === 0x10 ? '<div class="scan"></div>' : "") + '</div><div class="lb"></div>';
-      if (snap){ const im = cell.querySelector("img"); im.src = snap; im.className = cls; }
-      cell.querySelector(".lb").textContent = name;
-      cell.title = (active.has(id) ? "Enabled — click to disable" : "Disabled — click to enable");
-      cell.addEventListener("click", async () => {
-        const on = active.has(id);
-        if (!on && needsCore && !confirm("This display mode requires the core to be updated, are you sure you want to turn it on?")) return;
-        if (on) active.delete(id); else active.add(id);
-        video.display_modes = [...active].sort((a, b) => a - b).map(x => ({ id: "0x" + x.toString(16).padStart(2, "0") }));
-        await writeFile(SD, ["Cores", core.coreId, "video.json"], new TextEncoder().encode(JSON.stringify(vj, null, 2)));
-        cell.classList.toggle("on", !on);
-        cell.title = (!on ? "Enabled — click to disable" : "Disabled — click to enable");
+    let previewId = null;
+    const showPreview = (entry, row) => {
+      previewId = entry[1];
+      if (pimg) pimg.className = entry[3];
+      scan.style.display = entry[1] === 0x10 ? "" : "none";
+      cap.textContent = entry[0] + (active.has(entry[1]) ? " — enabled" : " — disabled");
+      list.querySelectorAll(".pp-dmrow").forEach(r => r.classList.toggle("previewing", r === row));
+    };
+    const save = async () => {
+      video.display_modes = [...active].sort((a, b) => a - b).map(x => ({ id: "0x" + x.toString(16).padStart(2, "0") }));
+      await writeFile(SD, ["Cores", core.coreId, "video.json"], new TextEncoder().encode(JSON.stringify(vj, null, 2)));
+    };
+    const rows = new Map();
+    for (const entry of DMODES){
+      const [name, id, needsCore] = entry;
+      const row = document.createElement("div");
+      row.className = "pp-dmrow";
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.checked = active.has(id);
+      cb.dataset.dmid = String(id);
+      const sp = document.createElement("span");
+      sp.textContent = name;
+      row.appendChild(cb); row.appendChild(sp);
+      row.addEventListener("click", (e) => { if (e.target !== cb) showPreview(entry, row); });
+      cb.addEventListener("change", async () => {
+        if (cb.checked && needsCore && !confirm("This display mode requires the core to be updated, are you sure you want to turn it on?")){ cb.checked = false; return; }
+        if (cb.checked) active.add(id); else active.delete(id);
+        await save();
         syncWarn();
+        if (previewId === id) showPreview(entry, row);
         collect("Display modes updated in video.json (" + active.size + " active).", "ok");
       });
-      grid.appendChild(cell);
+      list.appendChild(row);
+      rows.set(id, row);
     }
-    body.appendChild(grid);
-    body.appendChild(warn);
+    const initEntry = DMODES.find(e => e[1] === 0x10 && active.has(0x10)) || DMODES.find(e => active.has(e[1])) || DMODES[0];
+    showPreview(initEntry, rows.get(initEntry[1]));
     syncWarn();
     const note = document.createElement("div");
     note.className = "pp-note";
-    note.textContent = "Written to Cores/" + core.coreId + "/video.json, like Pocket Sync does." + (snapTitle ? " Previews are CSS approximations on " + snapTitle + "." : "");
+    note.textContent = "Written to Cores/" + core.coreId + "/video.json, like Pocket Sync does. Click a mode to preview it" + (snapTitle ? " on " + snapTitle : "") + " (CSS approximation); tick the box to enable it.";
     body.appendChild(note);
   }
   // --- Platforme : image + definition (Platforms/<pid>.json) ---
   async function buildPlatSection(pid, core, wrap, collect){
     const body = ppSection(wrap, "Platform");
+    body.parentElement.classList.add("pp-sec-wide");
     const preview = document.createElement("div");
     body.appendChild(preview);
     const showBin = async () => {
