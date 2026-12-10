@@ -4642,12 +4642,38 @@ window.addEventListener("DOMContentLoaded", () => {
       }
       L("Core installed (" + n + " files). Existing platform files and Presets/ untouched.", "ok");
     }
-    const jsonName = main.title + ".json";
-    const relKey = "Assets/" + pid + "/" + core.coreId + "/" + jsonName;
-    const altKey = "Assets/" + pid + "/" + core.coreId + "/_alternatives/" + jsonName;
-    const srcJson = files.get(relKey) || files.get(altKey);
-    if (!srcJson) L("Instance JSON \"" + jsonName + "\" not found in the core release.", "err");
-    else {
+    let jsonName = main.title + ".json";
+    let relKey = "Assets/" + pid + "/" + core.coreId + "/" + jsonName;
+    let altKey = "Assets/" + pid + "/" + core.coreId + "/_alternatives/" + jsonName;
+    let srcJson = files.get(relKey) || files.get(altKey);
+    let jsonless = false;
+    if (!srcJson){
+      // Repli : l'instance dont un data_slot charge exactement cette ROM
+      // (nom de fichier different du titre de la base).
+      const prefix = "Assets/" + pid + "/" + core.coreId + "/";
+      const candidates = [...files.keys()].filter(k => k.startsWith(prefix) && k.endsWith(".json"));
+      for (const k of candidates){
+        try {
+          const inst = (JSON.parse(new TextDecoder().decode(files.get(k))) || {}).instance || {};
+          if ((inst.data_slots || []).some(s => (s.filename || "").toLowerCase() === romName.toLowerCase())){
+            srcJson = files.get(k);
+            jsonName = k.split("/").pop();
+            relKey = k;
+            altKey = k;
+            L("Instance JSON found by ROM name: " + jsonName + ".");
+            break;
+          }
+        } catch (e) {}
+      }
+      // Core sans instance JSON (CPS3, plasticbugs...) : il charge la
+      // ROM directement depuis common/, rien d'autre a installer.
+      if (!srcJson && !candidates.length){
+        jsonless = true;
+        L("This core ships no instance JSON — it loads " + romName + " directly from common/.");
+      }
+    }
+    if (!srcJson && !jsonless) L("Instance JSON \"" + jsonName + "\" not found in the core release.", "err");
+    else if (srcJson) {
       let mode = localStorage.getItem("padb_pilot_filing") || "auto";
       if (mode === "auto") {
         const prefix = "Assets/" + pid + "/" + core.coreId + "/";
@@ -4680,7 +4706,7 @@ window.addEventListener("DOMContentLoaded", () => {
           else L("Write verification failed: " + size + " vs " + bytes.length + " bytes.", "err");
         }
       }
-      else if (!found) L("ROM not found in your library.", "err");
+      else if (!found) L("ROM not found in your library — add " + romName + " to your library folder and retry (the core is already installed).", "err");
       else {
         const file = await found.getFile();
         if (prog) prog.update(null, "Copying " + romName + " (" + fmtMB(file.size) + ")…");
@@ -4691,11 +4717,11 @@ window.addEventListener("DOMContentLoaded", () => {
         else L("Copy verification failed: " + size + " vs " + file.size + " bytes.", "err");
       }
     }
-    if (srcJson && romOk) L("✓ " + g.title + " installed and verified.", "ok");
+    if ((srcJson || jsonless) && romOk) L("✓ " + g.title + " installed and verified.", "ok");
     else L("Install incomplete for " + g.title + " — see above.", "err");
     if (prog) prog.done();
     invalidateScan(ppid((g.platforms || [])[0] || ""));
-    return !!(srcJson && romOk);
+    return !!((srcJson || jsonless) && romOk);
   }
 
   document.addEventListener("click", async (e) => {
@@ -4725,6 +4751,14 @@ window.addEventListener("DOMContentLoaded", () => {
   function isInstalled(g, scan){
     const main = (g.versions || [])[0] || { set: g.set, title: g.title };
     return scan.jsons.has(main.title + ".json") && scan.roms.has(main.set + ".rom");
+  }
+  async function gameInstalled(g, scan){
+    if (isInstalled(g, scan)) return true;
+    // Core sans instance JSON : ROM dans common/ + core sur la carte.
+    const main = (g.versions || [])[0] || { set: g.set, title: g.title };
+    if (!scan.roms.has(main.set + ".rom") || scan.jsons.size) return false;
+    const core = await resolveCore(ppid((g.platforms || [])[0] || "")).catch(() => null);
+    return !!(core && await coreState(core.coreId));
   }
   async function uninstall(g, logFn){
     const L = logFn || plog;
@@ -4861,7 +4895,7 @@ window.addEventListener("DOMContentLoaded", () => {
     const pid = ppid((g.platforms || [])[0] || "");
     if (!pid || !SD) return;
     const scan = await scanPlatform(pid);
-    const inst = isInstalled(g, scan);
+    const inst = await gameInstalled(g, scan);
     const main = (g.versions || [])[0] || { set: g.set };
     const srcMissing = !inst && LIBINDEX && main.set && !LIBINDEX.has((main.set + ".rom").toLowerCase()) && !LIBINDEX.has((main.set + ".zip").toLowerCase());
     b.textContent = inst ? "✓ Installed — Remove" : srcMissing ? "⬇ Install ⚠" : "⬇ Install";
@@ -4884,7 +4918,7 @@ window.addEventListener("DOMContentLoaded", () => {
     const scan = await scanPlatform(pid);
     b.disabled = true;
     showBar();
-    if (isInstalled(g, scan)){
+    if (await gameInstalled(g, scan)){
       if (confirm("Remove " + g.title + " from the card? (its instance JSON and ROM — the core stays)")) await uninstall(g, batchLog);
     } else {
       if (!LIB){ alert("Pick your ROM library in the yellow bar first."); b.disabled = false; return; }
