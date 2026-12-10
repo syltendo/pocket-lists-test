@@ -4004,6 +4004,8 @@ window.addEventListener("DOMContentLoaded", () => {
   .pilot-rowbtn:disabled,.pilot-optbtn:disabled{opacity:.45;cursor:default}
   .pilot-cvbox{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
   .pilot-installed{color:#3fb68b;font-size:12.5px;padding:4px 2px;white-space:nowrap}
+  .pilot-auth{font-size:12px;color:var(--muted);margin-top:2px;font-weight:normal}
+  .pilot-auth a{color:var(--muted)}
   #pilot-popup{position:fixed;inset:0;z-index:120;display:flex;align-items:center;justify-content:center}
   #pilot-popup .pp-back{position:absolute;inset:0;background:rgba(0,0,0,.55)}
   #pilot-popup .pp-panel{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px 22px;max-width:420px;width:calc(100% - 40px);box-shadow:0 18px 50px rgba(0,0,0,.5)}
@@ -4666,7 +4668,7 @@ window.addEventListener("DOMContentLoaded", () => {
     const rows = [...tbody.querySelectorAll("tr")];
     rows.sort((a, b) => installedFirst ? state(b) - state(a) : state(a) - state(b));
     for (const r of rows) tbody.appendChild(r);
-    th.innerHTML = "Installed <span class=\"arr\">" + (installedFirst ? "▼" : "▲") + "</span>";
+    th.innerHTML = "Actions <span class=\"arr\">" + (installedFirst ? "▼" : "▲") + "</span>";
     cvInstNext = -cvInstNext;
   }
   function decorateCvRows(){
@@ -4674,16 +4676,39 @@ window.addEventListener("DOMContentLoaded", () => {
     if (!body) return;
     const head = body.querySelector("thead tr");
     if (head && !head.querySelector(".pilot-act-th")){
-      const th = document.createElement("th"); th.className = "pilot-act-th sortable"; th.textContent = "Installed"; th.title = "Sort by installed state"; th.style.cursor = "pointer";
-      th.addEventListener("click", () => sortCvByInstalled(th));
-      head.appendChild(th);
+      // La colonne Actions prend la place de la colonne Author (l'auteur
+      // passe dans la colonne Core) : aucun decalage d'index, les regles
+      // nth-child du site pour masquer les colonnes restent valides.
+      const ath = head.querySelector('th[data-cvs="author"]');
+      if (ath){
+        const th = ath.cloneNode(false);
+        th.removeAttribute("data-cvs");
+        th.className = "pilot-act-th sortable"; th.textContent = "Actions"; th.title = "Sort by installed state"; th.style.cursor = "pointer";
+        th.addEventListener("click", () => sortCvByInstalled(th));
+        ath.replaceWith(th);
+      }
+      const acol = document.querySelector('#cv-setpanel [data-ccol="author"]');
+      if (acol && acol.parentElement && !acol.parentElement.dataset.pilotLbl){
+        acol.parentElement.dataset.pilotLbl = "1";
+        acol.parentElement.childNodes.forEach(n => { if (n.nodeType === 3) n.textContent = " Actions"; });
+      }
     }
     for (const tr of body.querySelectorAll("tbody tr:not([data-pilot])")){
       tr.dataset.pilot = "1";
       const a = tr.querySelector('a[href^="#c="]');
       if (!a) continue;
       const pid = decodeURIComponent(a.getAttribute("href").slice(3));
-      const td = document.createElement("td"); td.className = "pilot-act";
+      const titleTd = tr.querySelector("td.title");
+      const authTd = titleTd ? titleTd.nextElementSibling : null;
+      if (titleTd && authTd && authTd.innerHTML.trim() && !titleTd.querySelector(".pilot-auth")){
+        const div = document.createElement("div");
+        div.className = "pilot-auth";
+        div.innerHTML = authTd.innerHTML;
+        titleTd.appendChild(div);
+      }
+      const td = authTd || document.createElement("td");
+      td.className = "pilot-act";
+      td.textContent = "";
       const box = document.createElement("div"); box.className = "pilot-cvbox";
       const b = document.createElement("button");
       b.type = "button"; b.className = "pilot-rowbtn"; b.dataset.pid = pid; b.textContent = "…";
@@ -4692,7 +4717,7 @@ window.addEventListener("DOMContentLoaded", () => {
       b._lab = lab;
       box.appendChild(b); box.appendChild(lab); box.appendChild(mkOptBtn(pid, b));
       td.appendChild(box);
-      tr.appendChild(td);
+      if (!authTd) tr.appendChild(td);
       updateCvBtn(pid, b);
     }
     for (const card of body.querySelectorAll("#cv-grid .cv-card:not([data-pilot])")){
