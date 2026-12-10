@@ -4014,6 +4014,7 @@ window.addEventListener("DOMContentLoaded", () => {
   #pilot-popup .pp-sections{display:grid;grid-template-columns:1fr 1fr;column-gap:40px}
   #pilot-popup .pp-sec{margin-top:24px;border-top:1px solid var(--line);padding-top:16px}
   #pilot-popup .pp-sec-wide{grid-column:1/-1}
+  #pilot-popup .pp-sections > .pp-sec:first-child{margin-top:16px}
   @media (max-width:680px){ #pilot-popup .pp-sections{grid-template-columns:1fr} }
   #pilot-popup .pp-sec h4{margin:0 0 12px;font-size:14px}
   #pilot-popup .pp-note{color:var(--muted);font-size:12px;margin-top:8px}
@@ -5323,9 +5324,9 @@ window.addEventListener("DOMContentLoaded", () => {
     if (meta.author) bits.push("by " + meta.author);
     if (meta.version) bits.push("Version " + meta.version + (meta.date_release ? " (" + meta.date_release + ")" : ""));
     wrap.querySelector(".pp-meta").textContent = bits.join(" · ");
+    await buildPlatSection(pid, core, wrap, collect);
     await buildRequiredSection(pid, core, wrap, collect);
     await buildDMSection(pid, core, wrap, collect);
-    await buildPlatSection(pid, core, wrap, collect);
   }
   // --- Required Files : fichiers demandes par les instances installees,
   // hors ROMs des jeux (BIOS et compagnie), attendus dans common/.
