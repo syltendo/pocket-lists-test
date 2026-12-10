@@ -4066,6 +4066,15 @@ window.addEventListener("DOMContentLoaded", () => {
   .pilot-corepill-uninstall{font:inherit;font-size:12.5px;padding:4px 12px;border-radius:7px;border:1px solid var(--line);background:var(--panel2);color:var(--text);cursor:pointer;margin-left:8px;vertical-align:3px;white-space:nowrap}
   .pilot-corepill-uninstall:hover:not(:disabled){border-color:#ff6b6b;color:#ff6b6b}
   .pilot-corepill-uninstall:disabled{opacity:.5;cursor:default}
+  #pilot-platimg-top{position:relative;width:260px;max-width:72vw;margin:2px 0 10px;border-radius:9px;overflow:hidden;border:1px solid var(--line);background:#0a0a0a}
+  #pilot-platimg-top canvas,#pilot-platimg-top img{width:100%;aspect-ratio:521/165;object-fit:cover;display:block}
+  #pilot-platimg-top.editable{cursor:pointer}
+  #pilot-platimg-top .pilot-platimg-hint{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.55);color:#fff;font-size:13.5px;font-weight:600;opacity:0;transition:opacity .15s}
+  #pilot-platimg-top.editable:hover .pilot-platimg-hint{opacity:1}
+  .ask-panel.pilot-imgpop{max-width:720px;max-height:88vh;overflow-y:auto}
+  .pilot-imgpop h3{margin:0 0 6px;font-size:17px}
+  .pilot-imgpop .pp-status{margin:8px 0 0}
+  .ask-actions .pilot-imgpop-done{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
   #pilot-coreopts .pp-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
   #pilot-coreopts .pp-actions button{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font:inherit;font-size:13.5px;cursor:pointer}
   #pilot-coreopts .pp-actions button:hover:not(:disabled){border-color:var(--accent)}
@@ -5305,7 +5314,7 @@ window.addEventListener("DOMContentLoaded", () => {
     const token = ++coreOptsToken;
     let wrap = document.getElementById("pilot-coreopts");
     const pid = (typeof COREVIEW !== "undefined" && COREVIEW) ? COREVIEW.pid : null;
-    if (!pid){ if (wrap) wrap.remove(); return; }
+    if (!pid){ if (wrap) wrap.remove(); const ti = document.getElementById("pilot-platimg-top"); if (ti) ti.remove(); return; }
     const core = await resolveCore(pid);
     if (token !== coreOptsToken) return;
     if (!core){ if (wrap) wrap.remove(); return; }
@@ -5343,6 +5352,7 @@ window.addEventListener("DOMContentLoaded", () => {
         pill.replaceWith(b);
       }
     }
+    renderTopPlatImg(pid, core);
     if (!SD){ if (wrap) wrap.remove(); return; }
     if (!wrap){
       wrap = document.createElement("div");
@@ -5630,18 +5640,85 @@ window.addEventListener("DOMContentLoaded", () => {
       label += " · " + pack.variant.replace(/^pocket-platform-overrides-/, "").replace(/_/g, " ");
     return label;
   }
-  async function buildPlatSection(dbPid, core, wrap, collect){
+  function sharedCoresFor(realPid){
+    const ids = [];
+    if (PLAT2CORE) for (const c of Object.values(PLAT2CORE))
+      if (c && (c.pids || []).includes(realPid) && !ids.includes(c.coreId)) ids.push(c.coreId);
+    return ids;
+  }
+  // Image de la plateforme juste au-dessus du titre du core (Syl,
+  // 2026-12-10) ; survol = indication, clic = popup d'edition (SD montee).
+  async function renderTopPlatImg(dbPid, core){
+    const title = document.getElementById("listtitle");
+    if (!title) return;
+    let box = document.getElementById("pilot-platimg-top");
+    if (!box){ box = document.createElement("div"); box.id = "pilot-platimg-top"; }
+    title.before(box);
+    box.innerHTML = "";
+    box.classList.toggle("editable", !!SD);
+    box.title = SD ? "Change the platform image" : "";
     const pid = core.pid || dbPid;
-    const body = ppSection(wrap, "Platform");
-    body.parentElement.classList.add("pp-sec-wide");
-    const platGrid = document.createElement("div");
-    platGrid.className = "pp-platgrid";
-    const platLeft = document.createElement("div");
-    const platRight = document.createElement("div");
-    platGrid.append(platLeft, platRight);
-    body.appendChild(platGrid);
+    let shown = false;
+    if (SD){
+      const bin = await readCardFile(["Platforms", "_images", pid + ".bin"]);
+      if (typeof COREVIEW === "undefined" || !COREVIEW || COREVIEW.pid !== dbPid) return;
+      if (bin && bin.size === 171930){ box.appendChild(decodePlatBin(new Uint8Array(await bin.arrayBuffer()))); shown = true; }
+    }
+    if (!shown && typeof cardImgSrc === "function"){
+      const im = document.createElement("img");
+      im.alt = "";
+      im.src = cardImgSrc(dbPid, (typeof CORES !== "undefined" && CORES && CORES[dbPid]) || {});
+      box.appendChild(im);
+    }
+    if (SD){
+      const hint = document.createElement("div");
+      hint.className = "pilot-platimg-hint";
+      hint.textContent = "✎ Change image";
+      box.appendChild(hint);
+      box.onclick = () => openPlatImgPopup(dbPid, core);
+    } else box.onclick = null;
+  }
+  async function openPlatImgPopup(dbPid, core){
+    const pid = core.pid || dbPid;
+    const back = document.createElement("div"); back.className = "ask-back";
+    const panel = document.createElement("div"); panel.className = "ask-panel pilot-imgpop";
+    panel.setAttribute("role", "dialog");
+    const h = document.createElement("h3"); h.textContent = "Platform image";
+    panel.appendChild(h);
+    const shared = sharedCoresFor(pid);
+    if (shared.length > 1){
+      const n = document.createElement("div");
+      n.className = "pp-note";
+      n.textContent = "This platform image is shared by the cores " + shared.join(" and ") + " — changing it will modify all of them.";
+      panel.appendChild(n);
+    }
+    const body = document.createElement("div");
+    panel.appendChild(body);
+    const status = document.createElement("div");
+    status.className = "pp-status";
+    panel.appendChild(status);
+    const acts = document.createElement("div");
+    acts.className = "ask-actions";
+    const close = document.createElement("button");
+    close.type = "button"; close.className = "pilot-imgpop-done"; close.textContent = "Done";
+    acts.appendChild(close);
+    panel.appendChild(acts);
+    back.appendChild(panel);
+    document.body.appendChild(back);
+    const dismiss = () => { back.remove(); document.removeEventListener("keydown", onKey); };
+    const onKey = e => { if (e.key === "Escape") dismiss(); };
+    document.addEventListener("keydown", onKey);
+    back.addEventListener("click", e => { if (e.target === back) dismiss(); });
+    close.addEventListener("click", dismiss);
+    const collect = (msg, cls) => { batchLog(msg, cls); status.textContent = msg; };
+    await buildImageEditor(dbPid, core, body, collect, () => renderTopPlatImg(dbPid, core));
+  }
+  // Editeur d'image plateforme (popup) : apercu, galerie des images
+  // disponibles, upload, reset vers l'image du repo du core.
+  async function buildImageEditor(dbPid, core, container, collect, onChange){
+    const pid = core.pid || dbPid;
     const preview = document.createElement("div");
-    platLeft.appendChild(preview);
+    container.appendChild(preview);
     const showBin = async () => {
       preview.innerHTML = "";
       const bin = await readCardFile(["Platforms", "_images", pid + ".bin"]);
@@ -5675,6 +5752,7 @@ window.addEventListener("DOMContentLoaded", () => {
       const bytes = encodePlatBin(cv);
       await writeFile(SD, ["Platforms", "_images", pid + ".bin"], bytes);
       await showBin();
+      if (onChange) onChange();
       collect("✓ Platform image written to Platforms/_images/" + pid + ".bin (171,930 B).", "ok");
     };
     // Galerie : toutes les images disponibles pour cette plateforme
@@ -5682,10 +5760,10 @@ window.addEventListener("DOMContentLoaded", () => {
     const galHead = document.createElement("div");
     galHead.className = "pp-note";
     galHead.textContent = "Platform images — click one to put it on the card:";
-    platLeft.appendChild(galHead);
+    container.appendChild(galHead);
     const gal = document.createElement("div");
     gal.className = "pp-gal";
-    platLeft.appendChild(gal);
+    container.appendChild(gal);
     const markSel = (cell) => { gal.querySelectorAll(".pp-galcell").forEach(c => c.classList.toggle("sel", c === cell)); };
     const addCell = (label, title) => {
       const cell = document.createElement("div");
@@ -5749,6 +5827,7 @@ window.addEventListener("DOMContentLoaded", () => {
           cell.addEventListener("click", async () => {
             await writeFile(SD, ["Platforms", "_images", pid + ".bin"], bytes);
             await showBin();
+            if (onChange) onChange();
             markSel(cell);
             collect("✓ Platform image (" + label + ") written to Platforms/_images/" + pid + ".bin.", "ok");
           });
@@ -5780,7 +5859,34 @@ window.addEventListener("DOMContentLoaded", () => {
     });
     btnrow.appendChild(upBtn);
     btnrow.appendChild(fileIn);
-    platLeft.appendChild(btnrow);
+    container.appendChild(btnrow);
+    const resetBtn = document.createElement("button");
+    resetBtn.type = "button";
+    resetBtn.textContent = "Reset to the core's original image";
+    resetBtn.title = "Restore Platforms/_images/" + pid + ".bin from the " + core.coreId + " release";
+    resetBtn.addEventListener("click", async () => {
+      resetBtn.disabled = true;
+      try {
+        const files = await unzip(await fetchZipBytes(core.url, null));
+        const want = ("platforms/_images/" + pid + ".bin").toLowerCase();
+        const hit = files.find(f => f.name.replace(/\\/g, "/").toLowerCase() === want);
+        if (!hit || hit.data.length !== 171930){
+          collect("The " + core.coreId + " release ships no platform image for " + pid + " — nothing to reset to.", "err");
+          return;
+        }
+        await writeFile(SD, ["Platforms", "_images", pid + ".bin"], hit.data);
+        await showBin();
+        if (onChange) onChange();
+        collect("✓ Platform image reset to the " + core.coreId + " original.", "ok");
+      } catch (e) { collect("Could not reset the platform image: " + e.message, "err"); }
+      finally { resetBtn.disabled = false; }
+    });
+    btnrow.appendChild(resetBtn);
+  }
+  async function buildPlatSection(dbPid, core, wrap, collect){
+    const pid = core.pid || dbPid;
+    const body = ppSection(wrap, "Platform info");
+    body.parentElement.classList.add("pp-sec-wide");
     // Definition de la plateforme
     const pj = (await readCardJSON(["Platforms", pid + ".json"])) || { platform: {} };
     const pf = pj.platform || {};
@@ -5799,7 +5905,7 @@ window.addEventListener("DOMContentLoaded", () => {
       l.appendChild(inp);
       form.appendChild(l);
     }
-    platRight.appendChild(form);
+    body.appendChild(form);
     const srow = document.createElement("div");
     srow.className = "pp-btnrow";
     const save = document.createElement("button");
@@ -5817,10 +5923,10 @@ window.addEventListener("DOMContentLoaded", () => {
       collect("✓ Platform info saved to Platforms/" + pid + ".json.", "ok");
     });
     srow.appendChild(save);
-    platRight.appendChild(srow);
+    body.appendChild(srow);
     const note = document.createElement("div");
     note.className = "pp-note";
-    note.textContent = "The image is converted to the Pocket format (521×165, monochrome). Platform info lives in Platforms/" + pid + ".json — the same file Pocket Sync and the Pocket read.";
+    note.textContent = "Platform info lives in Platforms/" + pid + ".json — the same file Pocket Sync and the Pocket read. The platform image sits above the core title; click it to change it.";
     body.appendChild(note);
   }
   function decorateCvRows(){
