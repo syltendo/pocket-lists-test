@@ -4797,11 +4797,15 @@ window.addEventListener("DOMContentLoaded", () => {
     const pid = core.pid;
     // Core absent de la carte : proposer de l'installer (Syl, 2026-12-10).
     if (!(await coreState(core.coreId))){
-      if (!coreInstallDecisions.has(core.coreId))
-        coreInstallDecisions.set(core.coreId, await askConfirm("The core " + core.coreId + " is not on the card yet.\n\nInstall it too, so " + g.title + " can run?", "Install core"));
+      // Seul un oui est memorise : un Cancel redemande la fois
+      // suivante (Syl, 2026-12-10).
       if (!coreInstallDecisions.get(core.coreId)){
-        L("Core " + core.coreId + " not installed — game install skipped. Install the core from the Cores view, or retry and accept.", "err");
-        return false;
+        const yes = await askConfirm("The core " + core.coreId + " is not on the card yet.\n\nInstall it too, so " + g.title + " can run?", "Install core");
+        if (yes) coreInstallDecisions.set(core.coreId, true);
+        else {
+          L("Core " + core.coreId + " not installed — game install skipped. Install the core from the Cores view, or retry and accept.", "err");
+          return false;
+        }
       }
     }
     L("Fetching the core release (" + core.coreId + ")…");
