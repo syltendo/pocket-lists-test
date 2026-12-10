@@ -4300,7 +4300,7 @@ window.addEventListener("DOMContentLoaded", () => {
         mode = nGames > 6 ? "genre" : "release";
         L("Smart filing: this core ships " + nGames + " game(s), alternatives not counted → " + (mode === "genre" ? "genre folders" : "release layout") + ".");
       }
-      const parts = mode === "genre" ? ["Assets", pid, genre, jsonName] : (files.get(relKey) ? relKey : altKey).split("/");
+      const parts = mode === "genre" ? (files.get(relKey) ? ["Assets", pid, core.coreId, genre, jsonName] : ["Assets", pid, core.coreId, genre, "_alternatives", jsonName]) : (files.get(relKey) ? relKey : altKey).split("/");
       const ex = await getFileH(await getDir(SD, parts.slice(0, -1), false), jsonName);
       if (ex && (await ex.getFile()).size === srcJson.length) L("Instance JSON already at " + parts.slice(0, -1).join("/") + "/ — left as is.");
       else { await writeFile(SD, parts, srcJson); L("Instance JSON → " + parts.join("/"), "ok"); }
@@ -4364,10 +4364,14 @@ window.addEventListener("DOMContentLoaded", () => {
     const removed = [];
     const platDir = await getDir(SD, ["Assets", pid], false);
     if (platDir){
-      if (await getFileH(platDir, jsonName)){ await platDir.removeEntry(jsonName); removed.push(jsonName); }
-      for await (const sub of platDir.values()){
-        if (sub.kind === "directory" && await getFileH(sub, jsonName)){ await sub.removeEntry(jsonName); removed.push(sub.name + "/" + jsonName); }
-      }
+      const walkRm = async (dir, rel, depth) => {
+        if (depth > 4) return;
+        if (await getFileH(dir, jsonName)){ await dir.removeEntry(jsonName); removed.push(rel ? rel + "/" + jsonName : jsonName); }
+        for await (const sub of dir.values()){
+          if (sub.kind === "directory" && sub.name !== "common") await walkRm(sub, rel ? rel + "/" + sub.name : sub.name, depth + 1);
+        }
+      };
+      await walkRm(platDir, "", 0);
     }
     const commonDir = await getDir(SD, ["Assets", pid, "common"], false);
     if (commonDir && await getFileH(commonDir, romName)){ await commonDir.removeEntry(romName); removed.push("common/" + romName); }
@@ -4573,7 +4577,7 @@ window.addEventListener("DOMContentLoaded", () => {
         for (const p of list){
           const fn = p.slice(prefix.length);
           const g = gmap[fn] || gall[fn];
-          if (g){ genreDest.set(p, "Assets/" + pidX + "/" + g + "/" + fn); baseMap[fn.replace(/\.json$/, "").split(" (")[0]] = g; moved++; }
+          if (g){ genreDest.set(p, prefix + g + "/" + fn); baseMap[fn.replace(/\.json$/, "").split(" (")[0]] = g; moved++; }
         }
         for (const path of files.keys()){
           if (!path.startsWith(prefix + "_alternatives/")) continue;
@@ -4581,7 +4585,7 @@ window.addEventListener("DOMContentLoaded", () => {
           if (fn.includes("/")) continue;
           const base = fn.replace(/\.json$/, "").split(" (")[0];
           const g = gmap[fn] || gall[fn] || baseMap[base] || baseAll[base];
-          if (g){ genreDest.set(path, "Assets/" + pidX + "/" + g + "/_alternatives/" + fn); moved++; }
+          if (g){ genreDest.set(path, prefix + g + "/_alternatives/" + fn); moved++; }
         }
         if (moved) L("Smart filing: " + pidX + " ships " + list.length + " games → instance JSONs filed by genre.");
       }
@@ -4650,11 +4654,11 @@ window.addEventListener("DOMContentLoaded", () => {
     let moved = 0, left = 0;
     for (const name of await listJsons(["Assets", pid, coreId])){
       const g = genreOf(name);
-      if (g && await moveOnCard(["Assets", pid, coreId, name], ["Assets", pid, g, name])) moved++; else left++;
+      if (g && await moveOnCard(["Assets", pid, coreId, name], ["Assets", pid, coreId, g, name])) moved++; else left++;
     }
     for (const name of await listJsons(["Assets", pid, coreId, "_alternatives"])){
       const g = genreOf(name);
-      if (g && await moveOnCard(["Assets", pid, coreId, "_alternatives", name], ["Assets", pid, g, "_alternatives", name])) moved++; else left++;
+      if (g && await moveOnCard(["Assets", pid, coreId, "_alternatives", name], ["Assets", pid, coreId, g, "_alternatives", name])) moved++; else left++;
     }
     if (!moved && !left) L("No instance JSONs found in " + coreId + "/ — nothing to file.", "err");
     else L("Filed " + moved + " JSON(s) by genre for " + coreId + (left ? " (" + left + " left in place — no genre known)" : "") + ".", moved ? "ok" : undefined);
@@ -4662,16 +4666,24 @@ window.addEventListener("DOMContentLoaded", () => {
   }
   async function unfileCore(pid, coreId, L){
     const titles = new Set([...Object.keys(genreByJson(pid)), ...Object.keys(genreByJsonAll())]);
-    const platDir = await getDir(SD, ["Assets", pid], false);
-    if (!platDir){ L("Nothing on the card for " + pid + ".", "err"); return; }
     let moved = 0;
-    for await (const e of platDir.values()){
-      if (e.kind !== "directory" || e.name === coreId || e.name === "common") continue;
-      for (const name of await listJsons(["Assets", pid, e.name]))
-        if (titles.has(name) && await moveOnCard(["Assets", pid, e.name, name], ["Assets", pid, coreId, name])) moved++;
-      for (const name of await listJsons(["Assets", pid, e.name, "_alternatives"]))
-        if (titles.has(name) && await moveOnCard(["Assets", pid, e.name, "_alternatives", name], ["Assets", pid, coreId, "_alternatives", name])) moved++;
-    }
+    // Balaye les dossiers de genre a deux endroits : dans le dossier du
+    // core (le bon emplacement) et au niveau plateforme (ancien
+    // emplacement du pilote, pour reparer les cartes classees avant le fix).
+    const sweep = async (baseParts) => {
+      const base = await getDir(SD, baseParts, false);
+      if (!base) return;
+      for await (const e of base.values()){
+        if (e.kind !== "directory" || e.name === "common" || e.name === "_alternatives") continue;
+        if (baseParts.length === 2 && e.name === coreId) continue;
+        for (const name of await listJsons([...baseParts, e.name]))
+          if (titles.has(name) && await moveOnCard([...baseParts, e.name, name], ["Assets", pid, coreId, name])) moved++;
+        for (const name of await listJsons([...baseParts, e.name, "_alternatives"]))
+          if (titles.has(name) && await moveOnCard([...baseParts, e.name, "_alternatives", name], ["Assets", pid, coreId, "_alternatives", name])) moved++;
+      }
+    };
+    await sweep(["Assets", pid, coreId]);
+    await sweep(["Assets", pid]);
     L("Back to release layout: " + moved + " JSON(s) moved into " + coreId + "/.", moved ? "ok" : undefined);
     invalidateScan(pid);
   }
