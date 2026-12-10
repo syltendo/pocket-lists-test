@@ -2998,12 +2998,14 @@ let BASE_NOTES = {};       // key -> pristine notes.json value (overridden keys 
 const OV_GENRES = ["Action", "Platformer", "Adventure", "Run 'n' Gun", "Shoot 'em Up", "Light Gun", "Vs. Fighting", "Racing", "Puzzle", "Beat 'em Up", "Sports", "Maze", "Quiz", "Tabletop", "Other"];
 const OV_REGIONS = ["Japan", "USA", "Europe", "UK", "World", "China", "Korea"];
 async function ovFetch(path, opts = {}){
+  // TEST : lecture des overrides du site principal (medias Admin,
+  // corrections) pour que la copie de test affiche les memes infos ;
+  // ecritures bloquees, auth/listes restent neutralises.
+  if (opts.method && opts.method !== "GET")
+    return new Response(JSON.stringify({ message: "Read-only on the test site" }), { status: 403, headers: { "Content-Type": "application/json" } });
   const headers = { apikey: SUPABASE_ANON_KEY, ...(opts.headers || {}) };
-  let token = SUPABASE_ANON_KEY;
-  try { if (sb) { const s = await sb.auth.getSession(); if (s && s.data && s.data.session) token = s.data.session.access_token; } } catch (e) {}
-  headers.Authorization = "Bearer " + token;
-  if (opts.body) headers["Content-Type"] = "application/json";
-  return fetch(SUPABASE_URL + "/rest/v1/" + path, { ...opts, headers });
+  headers.Authorization = "Bearer " + SUPABASE_ANON_KEY;
+  return fetch("https://epxzqmdgkylnztrltjlk.supabase.co/rest/v1/" + path, { ...opts, headers });
 }
 async function loadOverrides(timeoutMs){
   const p = (async () => {
