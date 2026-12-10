@@ -4034,6 +4034,9 @@ window.addEventListener("DOMContentLoaded", () => {
   .pilot-side{display:flex;flex-direction:column;gap:8px;margin-top:12px}
   .pilot-side button{width:100%;padding:8px;border-radius:7px;border:1px solid var(--accent);background:transparent;color:var(--accent);cursor:pointer;font:inherit;font-size:13.5px}
   .pilot-side button:hover:not(:disabled){background:rgba(var(--accent-rgb),.12)}
+  .pilot-side button.mounted{background:var(--accent);color:#fff}
+  .pilot-side button.mounted:hover:not(:disabled){background:var(--accent);filter:brightness(1.08)}
+  .pilot-side button svg{width:15px;height:15px;vertical-align:-2.5px;margin-right:6px}
   .pilot-side button:disabled{border-color:var(--line);color:var(--muted);cursor:default}
   .pilot-side #pilot-lib{flex:1}
   .pilot-side #pilot-librescan{width:auto;padding:8px 12px}
@@ -4267,7 +4270,7 @@ window.addEventListener("DOMContentLoaded", () => {
     b.className = "pilot-side";
     scanBtn.after(b);
     const mk = (id, label) => { const x = document.createElement("button"); x.type = "button"; x.id = id; x.textContent = label; return x; };
-    const sdB = mk("pilot-sd", "💾 SD card…"), libB = mk("pilot-lib", "🗂 ROM library…"), rescanB = mk("pilot-librescan", "↻"), recB = mk("pilot-reconnect", "↻ Reconnect");
+    const sdB = mk("pilot-sd", "SD card…"), libB = mk("pilot-lib", "ROM library…"), rescanB = mk("pilot-librescan", "↻"), recB = mk("pilot-reconnect", "↻ Reconnect");
     recB.style.display = "none";
     recB.title = "Reconnect the folders from last time (no folder picker)";
     rescanB.title = "Re-scan the library folder (after adding files)";
@@ -4280,12 +4283,18 @@ window.addEventListener("DOMContentLoaded", () => {
     b.append(sdB, libRow, recB);
     // Le statut vit dans les boutons eux-memes (Syl, 2026-12-10) :
     // "SD Test \u2713" une fois le dossier choisi.
+    // Icones monochromes (currentColor), bouton rempli quand monte.
+    const ICO_SD = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M6 3h8l5 5v12a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 20V4.5A1.5 1.5 0 0 1 6 3z"/><path d="M8.5 3v5M12 3v5M15.5 5.5V8"/></svg>';
+    const ICO_LIB = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 5.5A1.5 1.5 0 0 1 4.5 4h4l2.5 3h8.5A1.5 1.5 0 0 1 21 8.5v9A1.5 1.5 0 0 1 19.5 19h-15A1.5 1.5 0 0 1 3 17.5z"/></svg>';
     const setStatus = () => {
-      sdB.textContent = SD ? "💾 " + SD.name + " ✓" : "💾 SD card…";
+      sdB.innerHTML = ICO_SD + esc(SD ? SD.name + " ✓" : "SD card…");
+      sdB.classList.toggle("mounted", !!SD);
       sdB.title = SD ? "SD card: " + SD.name + " — click to pick another folder" : "Pick the SD card folder";
-      libB.textContent = LIB ? "🗂 " + LIB.name + " ✓" : "🗂 ROM library…";
+      libB.innerHTML = ICO_LIB + esc(LIB ? LIB.name + " ✓" : "ROM library…");
+      libB.classList.toggle("mounted", !!LIB);
       libB.title = LIB ? "ROM library: " + LIB.name + (LIBINDEX ? " (" + LIBINDEX.size.toLocaleString("en-US") + " files)" : "") + " — click to pick another folder" : "Pick your ROM library folder";
     };
+    setStatus();
     const activateSD = (h) => { SD = h; setStatus(); if (CUR) window.pilotOnShow(CUR); decorateRows(); refreshRowStates(); refreshCvBtns(); if (typeof window.scanCardWith === "function") window.scanCardWith(h).catch(() => {}); };
     const activateLIB = async (h) => { LIB = h; rescanB.disabled = false; await indexLibrary(); setStatus(); refreshRowStates(); if (CUR) window.pilotOnShow(CUR); };
     const pending = {};
@@ -4305,10 +4314,10 @@ window.addEventListener("DOMContentLoaded", () => {
       }
     };
     sdB.addEventListener("click", async () => {
-      try { const h = await window.showDirectoryPicker({ mode: "readwrite" }); delete pending.sd; syncReconnect(); activateSD(h); saveHandle("sd", h); } catch (e) {}
+      try { const h = await window.showDirectoryPicker({ mode: "readwrite" }); delete pending.sd; syncReconnect(); activateSD(h); await saveHandle("sd", h); } catch (e) {}
     });
     libB.addEventListener("click", async () => {
-      try { const h = await window.showDirectoryPicker({ mode: "read" }); delete pending.lib; syncReconnect(); await activateLIB(h); saveHandle("lib", h); } catch (e) {}
+      try { const h = await window.showDirectoryPicker({ mode: "read" }); delete pending.lib; syncReconnect(); await activateLIB(h); await saveHandle("lib", h); } catch (e) {}
     });
     recB.addEventListener("click", async () => {
       recB.disabled = true;
