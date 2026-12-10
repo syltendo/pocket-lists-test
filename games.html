@@ -4107,6 +4107,9 @@ window.addEventListener("DOMContentLoaded", () => {
   .ask-panel.pilot-imgpop{max-width:720px;max-height:88vh;overflow-y:auto}
   .pilot-imgpop h3{margin:0 0 6px;font-size:17px}
   .pilot-shared-warn{color:#ffb02e}
+  .pp-org-group{margin:10px 0}
+  .pp-org-group h5{margin:0 0 4px;font-size:13.5px}
+  .pp-org-group ul{margin:0;padding-left:18px;font-size:13px;color:var(--muted);line-height:1.5}
   .pilot-imgpop .pp-status{margin:8px 0 0}
   .ask-msg{font-size:15px;line-height:1.5;white-space:pre-line;margin-bottom:20px}
   .ask-check{display:flex;gap:8px;align-items:flex-start;font-size:14px;line-height:1.45;margin:-8px 0 20px;cursor:pointer}
@@ -4174,9 +4177,11 @@ window.addEventListener("DOMContentLoaded", () => {
   .pp-galcell canvas,.pp-galcell img{width:100%;aspect-ratio:521/165;object-fit:cover;display:block;border-radius:5px;background:#111}
   .pp-gallb{font-size:11.5px;margin-top:5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .pp-galcell.sel .pp-gallb{color:#3fb68b}
-  .pp-form{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;margin-top:12px}
+  .pp-form{display:grid;grid-template-columns:repeat(4,1fr);gap:8px 12px;margin-top:12px}
+  @media (max-width:900px){ .pp-form{grid-template-columns:1fr 1fr} }
+  @media (max-width:520px){ .pp-form{grid-template-columns:1fr} }
   .pp-platgrid{display:grid;grid-template-columns:1.35fr 1fr;column-gap:40px;align-items:start}
-  .pp-platgrid .pp-form{grid-template-columns:1fr;margin-top:0;gap:12px}
+
   @media (max-width:680px){ .pp-platgrid{grid-template-columns:1fr} .pp-dmlist{grid-template-columns:1fr} }
   .pp-form label{font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:4px}
   .pp-form input{background:var(--panel2);border:1px solid var(--line);border-radius:7px;color:var(--text);padding:6px 8px;font:inherit;font-size:13.5px}
@@ -5308,6 +5313,93 @@ window.addEventListener("DOMContentLoaded", () => {
     else L("Filed " + moved + " JSON(s) by genre for " + coreId + (left ? " (" + left + " left in place — no genre known)" : "") + ".", moved ? "ok" : undefined);
     invalidateScan(dbPid);
   }
+  async function openOrganizePopup(dbPid, core){
+    const pid = core.pid || dbPid, coreId = core.coreId;
+    const pop = openPilotPopup("Organizing");
+    const render = async () => {
+      pop.body.innerHTML = '<div class="pp-note">Reading the card…</div>';
+      const genreOf = genreResolver(dbPid);
+      const root = await listJsons(["Assets", pid, coreId]);
+      const byGenre = new Map(), unknown = [];
+      for (const name of root){
+        const g = genreOf(name);
+        if (g){ if (!byGenre.has(g)) byGenre.set(g, []); byGenre.get(g).push(name.replace(/\.json$/i, "")); }
+        else unknown.push(name.replace(/\.json$/i, ""));
+      }
+      let filed = 0;
+      const coreDir = await getDir(SD, ["Assets", pid, coreId], false);
+      if (coreDir) for await (const e of coreDir.values())
+        if (e.kind === "directory" && e.name !== "_alternatives")
+          filed += (await listJsons(["Assets", pid, coreId, e.name])).length;
+      const alts = (await listJsons(["Assets", pid, coreId, "_alternatives"])).length;
+      pop.body.innerHTML = "";
+      const intro = document.createElement("div");
+      intro.className = "pp-note";
+      intro.textContent = "Game JSONs live in Assets/" + pid + "/" + coreId + "/. Filing by genre moves the main games into genre folders inside that folder; _alternatives always stays at its root. Back to release layout undoes it.";
+      pop.body.appendChild(intro);
+      if (filed){
+        const n = document.createElement("div");
+        n.className = "pp-note";
+        n.textContent = filed + " game(s) already filed in genre folders.";
+        pop.body.appendChild(n);
+      }
+      if (alts){
+        const n = document.createElement("div");
+        n.className = "pp-note";
+        n.textContent = alts + " alternative version(s) in _alternatives/ — they stay there either way.";
+        pop.body.appendChild(n);
+      }
+      if (!root.length && !filed){
+        const n = document.createElement("div");
+        n.className = "pp-note";
+        n.textContent = "No instance JSONs found for this core yet — install a game first.";
+        pop.body.appendChild(n);
+      }
+      for (const g of [...byGenre.keys()].sort()){
+        const grp = document.createElement("div");
+        grp.className = "pp-org-group";
+        const h = document.createElement("h5");
+        h.textContent = "📁 " + g + "/ (" + byGenre.get(g).length + ")";
+        const ul = document.createElement("ul");
+        for (const t of byGenre.get(g).sort()){
+          const li = document.createElement("li");
+          li.textContent = t;
+          ul.appendChild(li);
+        }
+        grp.append(h, ul);
+        pop.body.appendChild(grp);
+      }
+      if (unknown.length){
+        const grp = document.createElement("div");
+        grp.className = "pp-org-group";
+        const h = document.createElement("h5");
+        h.textContent = "Stays in " + coreId + "/ — no genre known (" + unknown.length + ")";
+        const ul = document.createElement("ul");
+        for (const t of unknown.sort()){
+          const li = document.createElement("li");
+          li.textContent = t;
+          ul.appendChild(li);
+        }
+        grp.append(h, ul);
+        pop.body.appendChild(grp);
+      }
+      const row = document.createElement("div");
+      row.className = "pp-btnrow";
+      const fileBtn = document.createElement("button");
+      fileBtn.type = "button";
+      fileBtn.textContent = "📁 File by genre";
+      fileBtn.disabled = !root.length;
+      fileBtn.addEventListener("click", async () => { fileBtn.disabled = true; await fileCoreByGenre(dbPid, core, pop.collect); await render(); });
+      const backBtn = document.createElement("button");
+      backBtn.type = "button";
+      backBtn.textContent = "↩ Back to release layout";
+      backBtn.disabled = !filed;
+      backBtn.addEventListener("click", async () => { backBtn.disabled = true; await unfileCore(dbPid, core, pop.collect); await render(); });
+      row.append(fileBtn, backBtn);
+      pop.body.appendChild(row);
+    };
+    await render();
+  }
   async function unfileCore(dbPid, core, L){
     const pid = core.pid || dbPid, coreId = core.coreId;
     const titles = new Set([...Object.keys(genreByJson(dbPid)), ...Object.keys(genreByJsonAll())]);
@@ -5452,8 +5544,7 @@ window.addEventListener("DOMContentLoaded", () => {
     const acts = wrap.querySelector(".pp-actions");
     const mk = (label2, fn) => { const x = document.createElement("button"); x.type = "button"; x.textContent = label2; x.addEventListener("click", async () => { x.disabled = true; await fn(); x.disabled = false; }); acts.appendChild(x); return x; };
     if (!inst){ wrap.remove(); return; }
-    mk("📁 File by genre", () => fileCoreByGenre(pid, core, collect));
-    mk("↩ Back to release layout", () => unfileCore(pid, core, collect));
+    mk("Organizing", () => openOrganizePopup(pid, core));
     mk("Required Files", async () => {
       const pop = openPilotPopup("Required Files");
       await buildRequiredList(pid, core, pop.body, pop.collect);
