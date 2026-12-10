@@ -756,8 +756,8 @@
       <button id="apbtn" type="button" title="Play every video in the current list, one after another">▶ <span class="aplab">Autoplay</span></button><span class="setwrap"><button id="setbtn" type="button" title="Display settings" aria-label="Display settings"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button><div id="setpanel" hidden><h4>Columns</h4><label><input type="checkbox" data-col="snap" checked> Screenshot</label><div class="titleswitch" id="thumbswitch" role="group" aria-label="Table screenshots" style="margin:2px 0 8px"><button type="button" data-thumb="title" class="on">Title screen</button><button type="button" data-thumb="snap">Gameplay</button></div><div class="titleswitch" id="shotswitch" role="group" aria-label="Screenshot size" style="margin:2px 0 8px"><button type="button" data-shot="s">Small</button><button type="button" data-shot="m" class="on">Medium</button><button type="button" data-shot="l">Large</button></div><label><input type="checkbox" data-col="year" checked> Year</label><label><input type="checkbox" data-col="pub" checked> Publisher</label><label><input type="checkbox" data-col="genre" checked> Genre</label><label><input type="checkbox" data-col="players"> Players</label><label><input type="checkbox" data-col="core" checked> Core</label><label><input type="checkbox" data-col="ports" checked> Ports</label><h4>Notes</h4><label><input type="checkbox" id="dc-notes" checked> Database notes</label><label><input type="checkbox" id="dc-mynotes" checked> Private notes</label><h4>Videos</h4><label><input type="checkbox" id="dc-hsound" checked> Sound on hover videos</label><label id="dc-lbsound-row"><input type="checkbox" id="dc-lbsound" checked> Sound on lightbox videos</label><label><input type="checkbox" id="dc-crt"> CRT filter on lightbox videos</label><div id="admin-sec" hidden><h4>Admin</h4><label style="color:#ff922e"><input type="checkbox" id="admin-mode" style="accent-color:#ff922e"> Admin mode</label><button id="admin-list" type="button">My corrections…</button></div><h4 id="sort-h">Sort</h4><h4 id="tm-h">Title names</h4><button id="setreset" type="button">Reset to defaults</button></div></span></div>
     <div class="tablewrap" id="tablewrap"><table>
       <thead><tr>
-        <th class="c-snap"></th><th class="sortable" data-sort="title">Game</th><th class="sortable c-year" data-sort="year">Year</th><th class="sortable c-pub" data-sort="pub">Publisher</th><th class="sortable c-genre" data-sort="genre">Genre</th>
-        <th class="sortable c-players" data-sort="players">Players</th><th class="sortable c-core" data-sort="core">Core</th><th class="sortable c-ports" data-sort="ports">Ports</th>
+        <th class="pilot-sel-th"><input type="checkbox" id="pilot-all" title="Select all visible"></th><th class="c-snap"></th><th class="sortable" data-sort="title">Game</th><th class="sortable c-year" data-sort="year">Year</th><th class="sortable c-pub" data-sort="pub">Publisher</th><th class="sortable c-genre" data-sort="genre">Genre</th>
+        <th class="sortable c-players" data-sort="players">Players</th><th class="sortable c-core" data-sort="core">Core</th><th class="sortable c-ports" data-sort="ports">Ports</th><th class="pilot-act-th"></th>
       </tr></thead>
       <tbody id="rows"></tbody>
     </table></div>
@@ -1521,7 +1521,7 @@ function apply(){
     const kindHtml = (r.hack ? ' <span class="badge b-hack">HACK</span>'
       : r.brew ? ' <span class="badge b-brew">HOMEBREW</span>' : "")
       + (r.proto ? ' <span class="badge b-proto">PROTO</span>' : "");
-    return `<tr>
+    return `<tr data-pkey="${esc(keyOf(r))}">
     <td class="snapcell c-snap">${thumbOf(r)?`<span class="snapwrap"><img class="snap ${r.vertical?"snap-v":"snap-h"}${r.dar?" dar":""}"${r.dar?` style="aspect-ratio:${r.dar}"`:""} loading="lazy" src="${esc(snapUrl(thumbOf(r)))}" data-title="${esc(r.title)}" data-lbi="${r._lbi}" alt="" title="Click to enlarge">${favBtn}</span>`:`${favBtnStatic}`}</td>
     <td class="title"><span class="gtitle">${ts.headHtml}</span>${wikiHtml}${kindHtml}${cardPill(r)}${ts.subsHtml}${noteHtml}${myNoteHtml(r)}${myNoteBtn(r)}${adminBtnHtml(r)}</td>
     <td class="c-year">${r.year ? `<span class="flink" data-year="${r.year}" title="Show only ${r.year}">${r.year}</span>` : "—"}</td>
@@ -3986,7 +3986,7 @@ function commChipsHtml(r){
 window.addEventListener("DOMContentLoaded", () => {
   const d = document.createElement("div");
   d.id = "testbanner";
-  d.innerHTML = 'TEST \u2014 Community list indicators + <b>Install pilot</b>: pick your SD card and your ROM library here, then install games one by one from their lightbox. Sample lists from the <a href="index.html">lists test page</a>. The real site is untouched.';
+  d.innerHTML = 'TEST \u2014 Community list indicators + <b>Install pilot</b>: pick your SD card and your ROM library here, then install games from the table or their lightbox, one by one or in batch. Sample lists from the <a href="index.html">lists test page</a>. The real site is untouched.';
   document.body.prepend(d);
 });
 </script>
@@ -3998,6 +3998,19 @@ window.addEventListener("DOMContentLoaded", () => {
   body.lb2 #lb2-install:disabled{opacity:.45;cursor:default}
   #lb2-pilotlog{width:100%;font:12px/1.6 ui-monospace,Menlo,Consolas,monospace;color:var(--muted);white-space:pre-wrap;word-break:break-word;max-height:130px;overflow-y:auto}
   #lb2-pilotlog .ok{color:var(--green,#3fb68b)} #lb2-pilotlog .err{color:#ff6b6b}
+  .pilot-rowbtn{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:4px 10px;font-size:12.5px;cursor:pointer;white-space:nowrap}
+  .pilot-rowbtn:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
+  .pilot-rowbtn.on{border-color:#3fb68b;color:#3fb68b}
+  .pilot-rowbtn:disabled{opacity:.45;cursor:default}
+  td.pilot-sel,td.pilot-act{width:1%;white-space:nowrap}
+  .pilot-cb{width:16px;height:16px;accent-color:var(--accent);cursor:pointer}
+  #pilot-bar{position:fixed;left:0;right:0;bottom:0;z-index:80;background:var(--panel);border-top:2px solid var(--accent);padding:10px 16px;box-shadow:0 -6px 24px rgba(0,0,0,.5)}
+  #pilot-bar button{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:5px 12px;font:inherit;font-size:13px;cursor:pointer;margin-left:8px}
+  #pilot-bar button:disabled{opacity:.45;cursor:default}
+  #pilot-count{font-weight:700}
+  #pilot-batchlog{font:12px/1.6 ui-monospace,Menlo,Consolas,monospace;color:var(--muted);max-height:120px;overflow-y:auto;margin-top:6px;white-space:pre-wrap}
+  #pilot-batchlog .ok{color:#3fb68b} #pilot-batchlog .err{color:#ff6b6b}
+  #cv-grid .pilot-rowbtn{margin-top:8px}
 </style>
 <script>
 // ===== TEST — Pilote d'installation SD (Syl, 2026-12-09) : browse la librairie, installe un jeu a la fois depuis la lightbox =====
@@ -4041,7 +4054,7 @@ window.addEventListener("DOMContentLoaded", () => {
     b.append(sdB, libB, st);
     const setStatus = () => { st.textContent = (SD ? "SD: " + SD.name : "no card") + " · " + (LIB ? "library: " + LIB.name : "no library"); };
     sdB.addEventListener("click", async () => {
-      try { SD = await window.showDirectoryPicker({ mode: "readwrite" }); setStatus(); if (CUR) window.pilotOnShow(CUR); } catch (e) {}
+      try { SD = await window.showDirectoryPicker({ mode: "readwrite" }); setStatus(); if (CUR) window.pilotOnShow(CUR); decorateRows(); refreshRowStates(); refreshCvBtns(); } catch (e) {}
     });
     libB.addEventListener("click", async () => {
       try { LIB = await window.showDirectoryPicker({ mode: "read" }); setStatus(); if (CUR) window.pilotOnShow(CUR); } catch (e) {}
@@ -4121,57 +4134,60 @@ window.addEventListener("DOMContentLoaded", () => {
     return (PLAT2CORE = map);
   }
 
-  async function install(g){
+  async function install(g, logFn){
+    const L = logFn || plog;
     const pid = (g.platforms || [])[0];
     const main = (g.versions || [])[0] || { set: g.set, title: g.title };
     const romName = main.set + ".rom";
     const genre = g.genre_top || g.genre || "Other";
-    plog("— Installing " + g.title + " (" + pid + ") —");
+    L("— Installing " + g.title + " (" + pid + ") —");
     const map = await loadPlat2Core();
     const core = map[pid];
-    if (!core){ plog("No downloadable core in the openFPGA Library for platform " + pid + ".", "err"); return; }
-    plog("Fetching the core release (" + core.coreId + ")…");
+    if (!core){ L("No downloadable core in the openFPGA Library for platform " + pid + ".", "err"); return false; }
+    L("Fetching the core release (" + core.coreId + ")…");
     let files;
     try { files = await unzip(await (await fetch(core.url)).arrayBuffer()); }
-    catch (e) { plog("Could not download/unzip the core release: " + e.message, "err"); return; }
+    catch (e) { L("Could not download/unzip the core release: " + e.message, "err"); return false; }
     const coreDir = await getDir(SD, ["Cores", core.coreId], false);
-    if (coreDir && await getFileH(coreDir, "core.json")) plog("Core already on the card — left as is.");
+    if (coreDir && await getFileH(coreDir, "core.json")) L("Core already on the card — left as is.");
     else {
       let n = 0;
       for (const [path, data] of files){
         if (path.startsWith("Cores/") || path.startsWith("Assets/" + pid + "/common/")) { await writeFile(SD, path.split("/"), data); n++; }
       }
-      plog("Core installed (" + n + " files). Platforms/ and Presets/ untouched.", "ok");
+      L("Core installed (" + n + " files). Platforms/ and Presets/ untouched.", "ok");
     }
     const jsonName = main.title + ".json";
     const srcJson = files.get("Assets/" + pid + "/" + core.coreId + "/" + jsonName)
                  || files.get("Assets/" + pid + "/" + core.coreId + "/_alternatives/" + jsonName);
-    if (!srcJson) plog("Instance JSON \"" + jsonName + "\" not found in the core release.", "err");
+    if (!srcJson) L("Instance JSON \"" + jsonName + "\" not found in the core release.", "err");
     else {
       const parts = ["Assets", pid, genre, jsonName];
       const ex = await getFileH(await getDir(SD, parts.slice(0, -1), false), jsonName);
-      if (ex && (await ex.getFile()).size === srcJson.length) plog("Instance JSON already in \"" + genre + "\" — left as is.");
-      else { await writeFile(SD, parts, srcJson); plog("Instance JSON → Assets/" + pid + "/" + genre + "/" + jsonName, "ok"); }
+      if (ex && (await ex.getFile()).size === srcJson.length) L("Instance JSON already in \"" + genre + "\" — left as is.");
+      else { await writeFile(SD, parts, srcJson); L("Instance JSON → Assets/" + pid + "/" + genre + "/" + jsonName, "ok"); }
     }
     const commonDir = await getDir(SD, ["Assets", pid, "common"], true);
     const destRom = await getFileH(commonDir, romName);
     let romOk = false;
-    if (destRom){ plog("ROM already on the card (" + (await destRom.getFile()).size + " bytes) — not overwritten."); romOk = true; }
+    if (destRom){ L("ROM already on the card (" + (await destRom.getFile()).size + " bytes) — not overwritten."); romOk = true; }
     else {
-      plog("Looking for " + romName + " in your library…");
+      L("Looking for " + romName + " in your library…");
       const found = await findFile(LIB, romName, 0);
-      if (!found) plog("ROM not found in your library (only ready .rom files in this pilot).", "err");
+      if (!found) L("ROM not found in your library (only ready .rom files in this pilot).", "err");
       else {
         const file = await found.getFile();
         await writeFile(SD, ["Assets", pid, "common", romName], file);
         const back = await getFileH(await getDir(SD, ["Assets", pid, "common"], false), romName);
         const size = back ? (await back.getFile()).size : -1;
-        if (size === file.size) { plog("ROM copied and verified (" + size + " bytes).", "ok"); romOk = true; }
-        else plog("Copy verification failed: " + size + " vs " + file.size + " bytes.", "err");
+        if (size === file.size) { L("ROM copied and verified (" + size + " bytes).", "ok"); romOk = true; }
+        else L("Copy verification failed: " + size + " vs " + file.size + " bytes.", "err");
       }
     }
-    if (srcJson && romOk) plog("✓ " + g.title + " installed and verified.", "ok");
-    else plog("Install incomplete for " + g.title + " — see above.", "err");
+    if (srcJson && romOk) L("✓ " + g.title + " installed and verified.", "ok");
+    else L("Install incomplete for " + g.title + " — see above.", "err");
+    invalidateScan((g.platforms || [])[0]);
+    return !!(srcJson && romOk);
   }
 
   document.addEventListener("click", async (e) => {
@@ -4180,6 +4196,269 @@ window.addEventListener("DOMContentLoaded", () => {
     try { await install(CUR); } catch (err) { plog("Unexpected error: " + (err && err.message || err), "err"); }
     busy = false; syncBtn();
   });
+  // --- Etat d'installation par plateforme (scan mis en cache) ---
+  const SCANS = {};
+  async function scanPlatform(pid){
+    if (SCANS[pid]) return SCANS[pid];
+    const res = { jsons: new Set(), roms: new Set() };
+    SCANS[pid] = res;
+    const platDir = await getDir(SD, ["Assets", pid], false);
+    if (platDir){
+      const walk = async (dir, depth) => { if (depth > 3) return; for await (const h of dir.values()){ if (h.kind === "file"){ if (h.name.endsWith(".json")) res.jsons.add(h.name); } else if (h.kind === "directory") await walk(h, depth + 1); } };
+      await walk(platDir, 0);
+      const commonDir = await getDir(SD, ["Assets", pid, "common"], false);
+      if (commonDir) for await (const h of commonDir.values()) if (h.kind === "file") res.roms.add(h.name);
+    }
+    return res;
+  }
+  function invalidateScan(pid){ if (pid) delete SCANS[pid]; }
+  function isInstalled(g, scan){
+    const main = (g.versions || [])[0] || { set: g.set, title: g.title };
+    return scan.jsons.has(main.title + ".json") && scan.roms.has(main.set + ".rom");
+  }
+  async function uninstall(g, logFn){
+    const L = logFn || plog;
+    const pid = (g.platforms || [])[0];
+    const main = (g.versions || [])[0] || { set: g.set, title: g.title };
+    const romName = main.set + ".rom", jsonName = main.title + ".json";
+    const removed = [];
+    const platDir = await getDir(SD, ["Assets", pid], false);
+    if (platDir){
+      if (await getFileH(platDir, jsonName)){ await platDir.removeEntry(jsonName); removed.push(jsonName); }
+      for await (const sub of platDir.values()){
+        if (sub.kind === "directory" && await getFileH(sub, jsonName)){ await sub.removeEntry(jsonName); removed.push(sub.name + "/" + jsonName); }
+      }
+    }
+    const commonDir = await getDir(SD, ["Assets", pid, "common"], false);
+    if (commonDir && await getFileH(commonDir, romName)){ await commonDir.removeEntry(romName); removed.push("common/" + romName); }
+    invalidateScan(pid);
+    if (removed.length){ L("Removed for " + g.title + ": " + removed.join(", ") + " (core left in place).", "ok"); return true; }
+    L("Nothing to remove for " + g.title + ".", "err");
+    return false;
+  }
+
+  // --- Barre de batch (bas d'ecran) ---
+  const SELSET = new Set();
+  const bar = document.createElement("div");
+  bar.id = "pilot-bar"; bar.hidden = true;
+  bar.innerHTML = '<span id="pilot-count"></span><button type="button" id="pilot-binstall">⬇ Install selected</button><button type="button" id="pilot-bremove">🗑 Remove selected</button><button type="button" id="pilot-bclear">Clear</button><div id="pilot-batchlog"></div>';
+  document.body.appendChild(bar);
+  let barForced = false;
+  function showBar(){ barForced = true; syncBatchBar(); }
+  function batchLog(msg, cls){
+    showBar();
+    const el = document.getElementById("pilot-batchlog");
+    const d = document.createElement("div");
+    if (cls) d.className = cls;
+    d.textContent = msg;
+    el.appendChild(d);
+    el.scrollTop = el.scrollHeight;
+  }
+  function syncBatchBar(){
+    bar.hidden = !(SELSET.size || barForced);
+    document.getElementById("pilot-count").textContent = SELSET.size ? SELSET.size + " selected" : "";
+    document.getElementById("pilot-binstall").disabled = !SELSET.size;
+    document.getElementById("pilot-bremove").disabled = !SELSET.size;
+  }
+  document.getElementById("pilot-bclear").addEventListener("click", () => {
+    SELSET.clear(); barForced = false;
+    document.querySelectorAll(".pilot-cb").forEach(cb => { cb.checked = false; });
+    document.getElementById("pilot-batchlog").innerHTML = "";
+    syncBatchBar();
+  });
+  document.getElementById("pilot-binstall").addEventListener("click", () => batchRun("install"));
+  document.getElementById("pilot-bremove").addEventListener("click", () => batchRun("remove"));
+  async function batchRun(mode){
+    const keys = [...SELSET];
+    if (!keys.length) return;
+    if (!SD){ alert("Pick the SD card in the yellow bar first."); return; }
+    if (mode === "install" && !LIB){ alert("Pick your ROM library in the yellow bar first."); return; }
+    if (mode === "remove" && !confirm("Remove " + keys.length + " game(s) from the card? (instance JSONs and ROMs — the cores stay)")) return;
+    let ok = 0, fail = 0;
+    for (let i = 0; i < keys.length; i++){
+      const g = recByKey(keys[i]);
+      if (!g) continue;
+      batchLog("[" + (i + 1) + "/" + keys.length + "] " + g.title);
+      const done = mode === "install" ? await install(g, batchLog) : await uninstall(g, batchLog);
+      if (done) ok++; else fail++;
+    }
+    batchLog("Batch done: " + ok + " ok, " + fail + " failed.", fail ? "err" : "ok");
+    refreshRowStates();
+  }
+
+  // --- Vue table : cases a cocher + bouton par ligne ---
+  function recByKey(key){
+    if (typeof DATA === "undefined" || typeof keyOf !== "function" || !DATA.length) return null;
+    if (!recByKey._m || recByKey._n !== DATA.length){
+      recByKey._m = new Map();
+      for (const r of DATA) recByKey._m.set(keyOf(r), r);
+      recByKey._n = DATA.length;
+    }
+    return recByKey._m.get(key) || null;
+  }
+  function decorateRows(){
+    const tbody = document.getElementById("rows");
+    if (!tbody) return;
+    for (const tr of tbody.querySelectorAll("tr[data-pkey]:not([data-pilot])")){
+      tr.dataset.pilot = "1";
+      const key = tr.dataset.pkey;
+      const tdSel = document.createElement("td"); tdSel.className = "pilot-sel";
+      const cb = document.createElement("input");
+      cb.type = "checkbox"; cb.className = "pilot-cb"; cb.dataset.key = key; cb.checked = SELSET.has(key);
+      cb.setAttribute("aria-label", "Select game");
+      cb.addEventListener("change", () => { if (cb.checked) SELSET.add(key); else SELSET.delete(key); syncBatchBar(); });
+      tdSel.appendChild(cb);
+      tr.prepend(tdSel);
+      const tdAct = document.createElement("td"); tdAct.className = "pilot-act";
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "pilot-rowbtn"; b.dataset.key = key; b.textContent = "⬇ Install";
+      b.addEventListener("click", () => rowAction(key, b));
+      tdAct.appendChild(b);
+      tr.appendChild(tdAct);
+      const g = recByKey(key);
+      if (g && SD) updateRowBtn(g, b);
+      else if (!SD) b.disabled = true;
+    }
+  }
+  async function updateRowBtn(g, b){
+    const pid = (g.platforms || [])[0];
+    if (!pid || !SD) return;
+    const scan = await scanPlatform(pid);
+    const inst = isInstalled(g, scan);
+    b.textContent = inst ? "✓ Installed — Remove" : "⬇ Install";
+    b.classList.toggle("on", inst);
+    b.disabled = false;
+  }
+  function refreshRowStates(){
+    document.querySelectorAll(".pilot-rowbtn[data-key]").forEach(b => {
+      const g = recByKey(b.dataset.key);
+      if (g) updateRowBtn(g, b);
+    });
+  }
+  async function rowAction(key, b){
+    const g = recByKey(key);
+    if (!g) return;
+    if (!SD){ alert("Pick the SD card in the yellow bar first."); return; }
+    const pid = (g.platforms || [])[0];
+    const scan = await scanPlatform(pid);
+    b.disabled = true;
+    showBar();
+    if (isInstalled(g, scan)){
+      if (confirm("Remove " + g.title + " from the card? (its instance JSON and ROM — the core stays)")) await uninstall(g, batchLog);
+    } else {
+      if (!LIB){ alert("Pick your ROM library in the yellow bar first."); b.disabled = false; return; }
+      await install(g, batchLog);
+    }
+    invalidateScan(pid);
+    updateRowBtn(g, b);
+    b.disabled = false;
+  }
+  const allCb = document.getElementById("pilot-all");
+  if (allCb) allCb.addEventListener("change", () => {
+    document.querySelectorAll(".pilot-cb").forEach(cb => {
+      cb.checked = allCb.checked;
+      if (allCb.checked) SELSET.add(cb.dataset.key); else SELSET.delete(cb.dataset.key);
+    });
+    syncBatchBar();
+  });
+
+  // --- Vue Cores : installer / retirer un core ---
+  async function coreState(coreId){
+    const d = await getDir(SD, ["Cores", coreId], false);
+    return !!(d && await getFileH(d, "core.json"));
+  }
+  async function installCore(pid, logFn){
+    const L = logFn || plog;
+    const map = await loadPlat2Core();
+    const core = map[pid];
+    if (!core){ L("No downloadable core in the Library for " + pid + ".", "err"); return false; }
+    if (await coreState(core.coreId)){ L(core.coreId + " is already installed.", "ok"); return true; }
+    let files;
+    try { files = await unzip(await (await fetch(core.url)).arrayBuffer()); }
+    catch (e) { L("Download failed for " + core.coreId + ": " + e.message, "err"); return false; }
+    let n = 0;
+    for (const [path, data] of files){
+      if (path.startsWith("Presets/")) continue;
+      if (path.startsWith("Platforms/") && path.endsWith(".json")) continue;
+      if (path.startsWith("Cores/") || path.startsWith("Assets/") || path.startsWith("Platforms/_images/")) { await writeFile(SD, path.split("/"), data); n++; }
+    }
+    L(core.coreId + " installed (" + n + " files; Platforms/*.json and Presets/ skipped).", "ok");
+    return true;
+  }
+  async function uninstallCore(coreId, logFn){
+    const L = logFn || plog;
+    const coresDir = await getDir(SD, ["Cores"], false);
+    if (coresDir && await getDir(SD, ["Cores", coreId], false)){
+      await coresDir.removeEntry(coreId);
+      L(coreId + " removed. Its Assets (ROMs and JSONs) stay on the card — reinstalling the core restores its games.", "ok");
+      return true;
+    }
+    L(coreId + " is not installed.", "err");
+    return false;
+  }
+  function decorateCvRows(){
+    const body = document.getElementById("cv-body");
+    if (!body) return;
+    const head = body.querySelector("thead tr");
+    if (head && !head.querySelector(".pilot-act-th")){
+      const th = document.createElement("th"); th.className = "pilot-act-th"; head.appendChild(th);
+    }
+    for (const tr of body.querySelectorAll("tbody tr:not([data-pilot])")){
+      tr.dataset.pilot = "1";
+      const a = tr.querySelector('a[href^="#c="]');
+      if (!a) continue;
+      const pid = decodeURIComponent(a.getAttribute("href").slice(3));
+      const td = document.createElement("td"); td.className = "pilot-act";
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "pilot-rowbtn"; b.dataset.pid = pid; b.textContent = "…";
+      b.addEventListener("click", () => cvAction(pid, b));
+      td.appendChild(b);
+      tr.appendChild(td);
+      updateCvBtn(pid, b);
+    }
+    for (const card of body.querySelectorAll("#cv-grid .cv-card:not([data-pilot])")){
+      card.dataset.pilot = "1";
+      const pid = decodeURIComponent(card.getAttribute("href").slice(3));
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "pilot-rowbtn"; b.dataset.pid = pid; b.textContent = "…";
+      b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); cvAction(pid, b); });
+      card.appendChild(b);
+      updateCvBtn(pid, b);
+    }
+  }
+  async function updateCvBtn(pid, b){
+    const map = await loadPlat2Core();
+    const core = map[pid];
+    if (!core){ b.textContent = "—"; b.disabled = true; b.title = "No downloadable core in the Library"; return; }
+    if (!SD){ b.textContent = "⬇ Install core"; b.disabled = true; return; }
+    const inst = await coreState(core.coreId);
+    b.textContent = inst ? "✓ Core installed — Remove" : "⬇ Install core";
+    b.classList.toggle("on", inst);
+    b.disabled = false;
+  }
+  function refreshCvBtns(){ document.querySelectorAll(".pilot-rowbtn[data-pid]").forEach(b => updateCvBtn(b.dataset.pid, b)); }
+  async function cvAction(pid, b){
+    if (!SD){ alert("Pick the SD card in the yellow bar first."); return; }
+    const map = await loadPlat2Core();
+    const core = map[pid];
+    if (!core) return;
+    b.disabled = true;
+    showBar();
+    if (await coreState(core.coreId)){
+      if (confirm("Remove the core " + core.coreId + "? Its Assets (ROMs, JSONs) stay on the card.")) await uninstallCore(core.coreId, batchLog);
+    } else await installCore(pid, batchLog);
+    updateCvBtn(pid, b);
+    b.disabled = false;
+  }
+
+  // --- Decoration automatique apres chaque rendu ---
+  let decoTimer = null;
+  const decoObs = new MutationObserver(() => {
+    clearTimeout(decoTimer);
+    decoTimer = setTimeout(() => { decorateRows(); decorateCvRows(); }, 200);
+  });
+  decoObs.observe(document.body, { childList: true, subtree: true });
+  decorateRows();
 })();
 </script>
 
