@@ -4120,8 +4120,22 @@ window.addEventListener("DOMContentLoaded", () => {
     return out;
   }
 
+  const RELAY = window.PILOT_RELAY || "";
+  async function fetchZipBytes(url){
+    try { return await (await fetch(url)).arrayBuffer(); }
+    catch (e) {
+      if (!RELAY) throw new Error("direct download blocked: this host does not allow downloads from a web page (CORS), and the relay is not configured yet.");
+      const r = await fetch(RELAY + "?u=" + encodeURIComponent(url));
+      if (!r.ok) throw new Error("relay answered HTTP " + r.status + " for " + url);
+      return await r.arrayBuffer();
+    }
+  }
+
+  let platPromise = null;
   async function loadPlat2Core(){
     if (PLAT2CORE) return PLAT2CORE;
+    if (platPromise) return platPromise;
+    platPromise = (async () => {
     const cores = await (await fetch(LIB_API)).json();
     const list = Array.isArray(cores) ? cores : (cores.data || []);
     const map = {};
@@ -4132,6 +4146,8 @@ window.addEventListener("DOMContentLoaded", () => {
       for (const pid of pids) if (!map[pid]) map[pid] = { coreId: c.id, url: rel.download_url };
     }
     return (PLAT2CORE = map);
+    })();
+    return platPromise;
   }
 
   async function install(g, logFn){
@@ -4146,7 +4162,7 @@ window.addEventListener("DOMContentLoaded", () => {
     if (!core){ L("No downloadable core in the openFPGA Library for platform " + pid + ".", "err"); return false; }
     L("Fetching the core release (" + core.coreId + ")…");
     let files;
-    try { files = await unzip(await (await fetch(core.url)).arrayBuffer()); }
+    try { files = await unzip(await fetchZipBytes(core.url)); }
     catch (e) { L("Could not download/unzip the core release: " + e.message, "err"); return false; }
     const coreDir = await getDir(SD, ["Cores", core.coreId], false);
     if (coreDir && await getFileH(coreDir, "core.json")) L("Core already on the card — left as is.");
@@ -4374,7 +4390,7 @@ window.addEventListener("DOMContentLoaded", () => {
     if (!core){ L("No downloadable core in the Library for " + pid + ".", "err"); return false; }
     if (await coreState(core.coreId)){ L(core.coreId + " is already installed.", "ok"); return true; }
     let files;
-    try { files = await unzip(await (await fetch(core.url)).arrayBuffer()); }
+    try { files = await unzip(await fetchZipBytes(core.url)); }
     catch (e) { L("Download failed for " + core.coreId + ": " + e.message, "err"); return false; }
     let n = 0;
     for (const [path, data] of files){
