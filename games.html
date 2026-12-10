@@ -4039,7 +4039,7 @@ window.addEventListener("DOMContentLoaded", () => {
     else if (!ready()) plog("Pick the SD card and your ROM library in the yellow bar at the top first.");
     else {
       const main = (r.versions || [])[0] || { set: r.set, title: r.title };
-      plog("Ready: " + r.title + " — core " + (r.platforms || ["?"])[0] + ", ROM " + main.set + ".rom, " + (localStorage.getItem("padb_pilot_genre") ? "genre folder \"" + (r.genre_top || r.genre || "Other") + "\"" : "release layout") + ".");
+      plog("Ready: " + r.title + " — core " + (r.platforms || ["?"])[0] + ", ROM " + main.set + ".rom, " + (() => { const m = localStorage.getItem("padb_pilot_filing") || "auto"; return m === "genre" ? "genre folder \"" + (r.genre_top || r.genre || "Other") + "\"" : m === "release" ? "release layout" : "smart filing (genre folders if the core ships 7+ games)"; })() + ".");
     }
     syncBtn();
   };
@@ -4052,10 +4052,12 @@ window.addEventListener("DOMContentLoaded", () => {
     const sdB = mk("pilot-sd", "💾 SD card…"), libB = mk("pilot-lib", "🗂 ROM library…");
     const st = document.createElement("span"); st.className = "pstat"; st.id = "pilot-status"; st.textContent = "no card chosen";
     const gl = document.createElement("label"); gl.style.cssText = "display:inline-flex;align-items:center;gap:4px;cursor:pointer";
-    const gcb = document.createElement("input"); gcb.type = "checkbox"; gcb.id = "pilot-genre";
-    gcb.checked = !!localStorage.getItem("padb_pilot_genre");
-    gcb.addEventListener("change", () => { if (gcb.checked) localStorage.setItem("padb_pilot_genre", "1"); else localStorage.removeItem("padb_pilot_genre"); });
-    gl.append(gcb, document.createTextNode("File by genre"));
+    if (localStorage.getItem("padb_pilot_genre")) { localStorage.setItem("padb_pilot_filing", "genre"); localStorage.removeItem("padb_pilot_genre"); }
+    const gsel = document.createElement("select"); gsel.id = "pilot-filing";
+    gsel.innerHTML = '<option value="auto">Filing: Auto (smart)</option><option value="release">Filing: Release layout</option><option value="genre">Filing: Genre folders</option>';
+    gsel.value = localStorage.getItem("padb_pilot_filing") || "auto";
+    gsel.addEventListener("change", () => localStorage.setItem("padb_pilot_filing", gsel.value));
+    gl.append(gsel);
     b.append(sdB, libB, gl, st);
     const setStatus = () => { st.textContent = (SD ? "SD: " + SD.name : "no card") + " · " + (LIB ? "library: " + LIB.name : "no library"); };
     sdB.addEventListener("click", async () => {
@@ -4184,8 +4186,15 @@ window.addEventListener("DOMContentLoaded", () => {
     const srcJson = files.get(relKey) || files.get(altKey);
     if (!srcJson) L("Instance JSON \"" + jsonName + "\" not found in the core release.", "err");
     else {
-      const byGenre = !!localStorage.getItem("padb_pilot_genre");
-      const parts = byGenre ? ["Assets", pid, genre, jsonName] : (files.get(relKey) ? relKey : altKey).split("/");
+      let mode = localStorage.getItem("padb_pilot_filing") || "auto";
+      if (mode === "auto") {
+        const prefix = "Assets/" + pid + "/" + core.coreId + "/";
+        let nGames = 0;
+        for (const k of files.keys()) if (k.startsWith(prefix) && k.endsWith(".json") && !k.slice(prefix.length).includes("/")) nGames++;
+        mode = nGames > 6 ? "genre" : "release";
+        L("Smart filing: this core ships " + nGames + " game(s), alternatives not counted → " + (mode === "genre" ? "genre folders" : "release layout") + ".");
+      }
+      const parts = mode === "genre" ? ["Assets", pid, genre, jsonName] : (files.get(relKey) ? relKey : altKey).split("/");
       const ex = await getFileH(await getDir(SD, parts.slice(0, -1), false), jsonName);
       if (ex && (await ex.getFile()).size === srcJson.length) L("Instance JSON already at " + parts.slice(0, -1).join("/") + "/ — left as is.");
       else { await writeFile(SD, parts, srcJson); L("Instance JSON → " + parts.join("/"), "ok"); }
