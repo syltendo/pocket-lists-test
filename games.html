@@ -4134,14 +4134,11 @@ window.addEventListener("DOMContentLoaded", () => {
   #pilot-popup .pp-status{margin-top:12px;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;color:var(--muted);white-space:pre-wrap}
   #pilot-popup .pp-close{position:absolute;top:10px;right:10px;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:rgba(127,127,127,.18);color:var(--text);cursor:pointer;font-size:15px}
   .pilot-rowact{display:flex;align-items:center;gap:8px;margin-top:6px}
-  .pilot-cb,#pilot-all{width:16px;height:16px;accent-color:var(--accent);cursor:pointer;vertical-align:-3px}
-  #pilot-all{margin-right:6px}
   .pilot-hidecol{display:none!important}
   #cv-body td.title .pilot-cvbox{flex-direction:row;align-items:center;margin-top:6px}
   #pilot-bar{position:fixed;left:0;right:0;bottom:0;z-index:80;background:var(--panel);border-top:2px solid var(--accent);padding:10px 16px;box-shadow:0 -6px 24px rgba(0,0,0,.5)}
   #pilot-bar button{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:5px 12px;font:inherit;font-size:13px;cursor:pointer;margin-left:8px}
   #pilot-bar button:disabled{opacity:.45;cursor:default}
-  #pilot-count{font-weight:700}
   #pilot-batchlog{font:12px/1.6 ui-monospace,Menlo,Consolas,monospace;color:var(--muted);max-height:120px;overflow-y:auto;margin-top:6px;white-space:pre-wrap}
   #pilot-batchlog .ok{color:#3fb68b} #pilot-batchlog .err{color:#ff6b6b}
   .pbar{height:6px;background:var(--panel2);border:1px solid var(--line);border-radius:3px;overflow:hidden;margin:6px 0 2px}
@@ -4994,11 +4991,10 @@ window.addEventListener("DOMContentLoaded", () => {
     return false;
   }
 
-  // --- Barre de batch (bas d'ecran) ---
-  const SELSET = new Set();
+  // --- Barre du bas : journal + progression ---
   const bar = document.createElement("div");
   bar.id = "pilot-bar"; bar.hidden = true;
-  bar.innerHTML = '<span id="pilot-count"></span><button type="button" id="pilot-binstall">⬇ Install selected</button><button type="button" id="pilot-bremove">🗑 Remove selected</button><button type="button" id="pilot-bclear">Clear</button><div id="pilot-prog" hidden><div class="pbar"><div id="pilot-progfill"></div></div><span class="progtext" id="pilot-progtext"></span></div><div id="pilot-batchlog"></div>';
+  bar.innerHTML = '<button type="button" id="pilot-bclear">Clear</button><div id="pilot-prog" hidden><div class="pbar"><div id="pilot-progfill"></div></div><span class="progtext" id="pilot-progtext"></span></div><div id="pilot-batchlog"></div>';
   document.body.appendChild(bar);
   const barProg = makeProg("pilot-prog", "pilot-progfill", "pilot-progtext");
   let barForced = false;
@@ -5012,39 +5008,13 @@ window.addEventListener("DOMContentLoaded", () => {
     el.appendChild(d);
     el.scrollTop = el.scrollHeight;
   }
-  function syncBatchBar(){
-    bar.hidden = !(SELSET.size || barForced);
-    document.getElementById("pilot-count").textContent = SELSET.size ? SELSET.size + " selected" : "";
-    document.getElementById("pilot-binstall").disabled = !SELSET.size;
-    document.getElementById("pilot-bremove").disabled = !SELSET.size;
-  }
+  function syncBatchBar(){ bar.hidden = !barForced; }
   document.getElementById("pilot-bclear").addEventListener("click", () => {
-    SELSET.clear(); barForced = false;
-    document.querySelectorAll(".pilot-cb").forEach(cb => { cb.checked = false; });
+    barForced = false;
     document.getElementById("pilot-batchlog").innerHTML = "";
     syncBatchBar();
   });
-  document.getElementById("pilot-binstall").addEventListener("click", () => batchRun("install"));
-  document.getElementById("pilot-bremove").addEventListener("click", () => batchRun("remove"));
-  async function batchRun(mode){
-    const keys = [...SELSET];
-    if (!keys.length) return;
-    if (!SD){ askAlert("Pick the SD card in the sidebar first."); return; }
-    if (mode === "install" && !LIB){ askAlert("Pick your ROM library in the sidebar first."); return; }
-    if (mode === "remove" && !(await askConfirm("Remove " + keys.length + " game(s) from the card?\n\nInstance JSONs and ROMs — the cores stay.", "Remove", true))) return;
-    let ok = 0, fail = 0;
-    for (let i = 0; i < keys.length; i++){
-      const g = recByKey(keys[i]);
-      if (!g) continue;
-      batchLog("[" + (i + 1) + "/" + keys.length + "] " + g.title);
-      const done = mode === "install" ? await install(g, batchLog, barProg) : await uninstall(g, batchLog);
-      if (done) ok++; else fail++;
-    }
-    batchLog("Batch done: " + ok + " ok, " + fail + " failed.", fail ? "err" : "ok");
-    refreshRowStates();
-  }
-
-  // --- Vue table : cases a cocher + bouton par ligne ---
+  // --- Vue table : bouton par ligne ---
   function recByKey(key){
     if (typeof DATA === "undefined" || typeof keyOf !== "function" || !DATA.length) return null;
     if (!recByKey._m || recByKey._n !== DATA.length){
@@ -5056,38 +5026,15 @@ window.addEventListener("DOMContentLoaded", () => {
   }
   // Les actions vivent dans la cellule du titre (Syl, 2026-12-10 :
   // gagner les colonnes selection + actions).
-  function ensureSelectAll(){
-    const th = document.querySelector('th[data-sort="title"]');
-    if (!th || th.querySelector("#pilot-all")) return;
-    const cb = document.createElement("input");
-    cb.type = "checkbox"; cb.id = "pilot-all"; cb.title = "Select all visible";
-    cb.setAttribute("aria-label", "Select all visible");
-    cb.addEventListener("click", e => e.stopPropagation());
-    cb.addEventListener("change", () => {
-      document.querySelectorAll(".pilot-cb").forEach(c => {
-        c.checked = cb.checked;
-        if (cb.checked) SELSET.add(c.dataset.key); else SELSET.delete(c.dataset.key);
-      });
-      syncBatchBar();
-    });
-    th.prepend(cb);
-  }
   function decorateRows(){
     const tbody = document.getElementById("rows");
     if (!tbody) return;
-    ensureSelectAll();
     for (const tr of tbody.querySelectorAll("tr[data-pkey]:not([data-pilot])")){
       tr.dataset.pilot = "1";
       const key = tr.dataset.pkey;
       const tdTitle = tr.querySelector("td.title");
       if (!tdTitle) continue;
       const act = document.createElement("div"); act.className = "pilot-rowact";
-      const cb = document.createElement("input");
-      cb.type = "checkbox"; cb.className = "pilot-cb"; cb.dataset.key = key; cb.checked = SELSET.has(key);
-      cb.setAttribute("aria-label", "Select game");
-      cb.addEventListener("click", e => e.stopPropagation());
-      cb.addEventListener("change", () => { if (cb.checked) SELSET.add(key); else SELSET.delete(key); syncBatchBar(); });
-      act.appendChild(cb);
       const b = document.createElement("button");
       b.type = "button"; b.className = "pilot-rowbtn"; b.dataset.key = key; b.textContent = "⬇ Install";
       b.addEventListener("click", e => { e.stopPropagation(); rowAction(key, b); });
