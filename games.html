@@ -4170,11 +4170,46 @@ window.addEventListener("DOMContentLoaded", () => {
   }
 
   // --- Barre jaune : boutons SD / bibliotheque ---
+  // --- Persistance des dossiers choisis (IndexedDB) : apres un reload,
+  // reconnexion silencieuse si Chrome a garde la permission, sinon un
+  // bouton Reconnect (un clic, pas de selecteur de dossier).
+  function idbHandles(){
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open("padb-pilot", 1);
+      req.onupgradeneeded = () => req.result.createObjectStore("handles");
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+  async function saveHandle(key, handle){
+    try {
+      if (!window.FileSystemHandle || !(handle instanceof FileSystemHandle)) return;
+      const db = await idbHandles();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction("handles", "readwrite");
+        tx.objectStore("handles").put(handle, key);
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error);
+      });
+    } catch (e) {}
+  }
+  async function loadHandle(key){
+    try {
+      const db = await idbHandles();
+      return await new Promise((resolve, reject) => {
+        const rq = db.transaction("handles").objectStore("handles").get(key);
+        rq.onsuccess = () => resolve(rq.result || null);
+        rq.onerror = () => reject(rq.error);
+      });
+    } catch (e) { return null; }
+  }
   function wireBanner(){
     const b = document.getElementById("testbanner");
     if (!b) return void setTimeout(wireBanner, 120);
     const mk = (id, label) => { const x = document.createElement("button"); x.type = "button"; x.id = id; x.textContent = label; return x; };
-    const sdB = mk("pilot-sd", "💾 SD card…"), libB = mk("pilot-lib", "🗂 ROM library…"), rescanB = mk("pilot-librescan", "↻");
+    const sdB = mk("pilot-sd", "💾 SD card…"), libB = mk("pilot-lib", "🗂 ROM library…"), rescanB = mk("pilot-librescan", "↻"), recB = mk("pilot-reconnect", "↻ Reconnect");
+    recB.style.display = "none";
+    recB.title = "Reconnect the folders from last time (no folder picker)";
     rescanB.title = "Re-scan the library folder (after adding files)";
     rescanB.disabled = true;
     const st = document.createElement("span"); st.className = "pstat"; st.id = "pilot-status"; st.textContent = "no card chosen";
@@ -4185,14 +4220,46 @@ window.addEventListener("DOMContentLoaded", () => {
     gsel.value = localStorage.getItem("padb_pilot_filing") || "auto";
     gsel.addEventListener("change", () => localStorage.setItem("padb_pilot_filing", gsel.value));
     gl.append(gsel);
-    b.append(sdB, libB, rescanB, gl, st);
+    b.append(sdB, libB, rescanB, recB, gl, st);
     const setStatus = () => { st.textContent = (SD ? "SD: " + SD.name : "no card") + " · " + (LIB ? "library: " + LIB.name + (LIBINDEX ? " (" + LIBINDEX.size.toLocaleString("en-US") + " files)" : "") : "no library"); };
+    const activateSD = (h) => { SD = h; setStatus(); if (CUR) window.pilotOnShow(CUR); decorateRows(); refreshRowStates(); refreshCvBtns(); };
+    const activateLIB = async (h) => { LIB = h; rescanB.disabled = false; await indexLibrary(); setStatus(); refreshRowStates(); if (CUR) window.pilotOnShow(CUR); };
+    const pending = {};
+    const syncReconnect = () => {
+      const names = [];
+      if (pending.sd) names.push("SD card (" + pending.sd.name + ")");
+      if (pending.lib) names.push("ROM library (" + pending.lib.name + ")");
+      recB.style.display = names.length ? "" : "none";
+      recB.textContent = "↻ Reconnect " + names.join(" + ");
+    };
     sdB.addEventListener("click", async () => {
-      try { SD = await window.showDirectoryPicker({ mode: "readwrite" }); setStatus(); if (CUR) window.pilotOnShow(CUR); decorateRows(); refreshRowStates(); refreshCvBtns(); } catch (e) {}
+      try { const h = await window.showDirectoryPicker({ mode: "readwrite" }); delete pending.sd; syncReconnect(); activateSD(h); saveHandle("sd", h); } catch (e) {}
     });
     libB.addEventListener("click", async () => {
-      try { LIB = await window.showDirectoryPicker({ mode: "read" }); rescanB.disabled = false; await indexLibrary(); setStatus(); refreshRowStates(); if (CUR) window.pilotOnShow(CUR); } catch (e) {}
+      try { const h = await window.showDirectoryPicker({ mode: "read" }); delete pending.lib; syncReconnect(); await activateLIB(h); saveHandle("lib", h); } catch (e) {}
     });
+    recB.addEventListener("click", async () => {
+      recB.disabled = true;
+      try {
+        if (pending.sd && await pending.sd.requestPermission({ mode: "readwrite" }) === "granted"){ const h = pending.sd; delete pending.sd; activateSD(h); }
+        if (pending.lib && await pending.lib.requestPermission({ mode: "read" }) === "granted"){ const h = pending.lib; delete pending.lib; await activateLIB(h); }
+      } catch (e) {}
+      recB.disabled = false;
+      syncReconnect();
+    });
+    (async () => {
+      if (!window.showDirectoryPicker || !window.indexedDB) return;
+      const [sdH, libH] = await Promise.all([loadHandle("sd"), loadHandle("lib")]);
+      if (sdH && !SD){
+        const p = await sdH.queryPermission({ mode: "readwrite" }).catch(() => "denied");
+        if (p === "granted") activateSD(sdH); else if (p === "prompt") pending.sd = sdH;
+      }
+      if (libH && !LIB){
+        const p = await libH.queryPermission({ mode: "read" }).catch(() => "denied");
+        if (p === "granted") await activateLIB(libH); else if (p === "prompt") pending.lib = libH;
+      }
+      syncReconnect();
+    })();
     rescanB.addEventListener("click", async () => {
       if (!LIB) return;
       rescanB.disabled = true;
