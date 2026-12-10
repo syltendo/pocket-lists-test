@@ -4206,7 +4206,7 @@ window.addEventListener("DOMContentLoaded", () => {
 
   async function install(g, logFn, prog){
     const L = logFn || plog;
-    const pid = (g.platforms || [])[0];
+    const pid = ppid((g.platforms || [])[0] || "");
     const main = (g.versions || [])[0] || { set: g.set, title: g.title };
     const romName = main.set + ".rom";
     const genre = g.genre_top || g.genre || "Other";
@@ -4269,7 +4269,7 @@ window.addEventListener("DOMContentLoaded", () => {
     if (srcJson && romOk) L("✓ " + g.title + " installed and verified.", "ok");
     else L("Install incomplete for " + g.title + " — see above.", "err");
     if (prog) prog.done();
-    invalidateScan((g.platforms || [])[0]);
+    invalidateScan(ppid((g.platforms || [])[0] || ""));
     return !!(srcJson && romOk);
   }
 
@@ -4301,7 +4301,7 @@ window.addEventListener("DOMContentLoaded", () => {
   }
   async function uninstall(g, logFn){
     const L = logFn || plog;
-    const pid = (g.platforms || [])[0];
+    const pid = ppid((g.platforms || [])[0] || "");
     const main = (g.versions || [])[0] || { set: g.set, title: g.title };
     const romName = main.set + ".rom", jsonName = main.title + ".json";
     const removed = [];
@@ -4405,7 +4405,7 @@ window.addEventListener("DOMContentLoaded", () => {
     }
   }
   async function updateRowBtn(g, b){
-    const pid = (g.platforms || [])[0];
+    const pid = ppid((g.platforms || [])[0] || "");
     if (!pid || !SD) return;
     const scan = await scanPlatform(pid);
     const inst = isInstalled(g, scan);
@@ -4423,7 +4423,7 @@ window.addEventListener("DOMContentLoaded", () => {
     const g = recByKey(key);
     if (!g) return;
     if (!SD){ alert("Pick the SD card in the yellow bar first."); return; }
-    const pid = (g.platforms || [])[0];
+    const pid = ppid((g.platforms || [])[0] || "");
     const scan = await scanPlatform(pid);
     b.disabled = true;
     showBar();
@@ -4451,17 +4451,39 @@ window.addEventListener("DOMContentLoaded", () => {
     const d = await getDir(SD, ["Cores", coreId], false);
     return !!(d && await getFileH(d, "core.json"));
   }
+  // Les records portent soit le pid nu ("jt1942"), soit "Nom · pid"
+  // ("Capcom CPS-1 · jtcps1") : pidOfString (le helper du site) normalise.
+  function ppid(p){ return typeof pidOfString === "function" ? pidOfString(p) : String(p || "").toLowerCase(); }
   function genreByJson(pid){
     const m = {};
     if (typeof DATA === "undefined" || !DATA) return m;
     for (const r of DATA){
-      if (!((r.platforms || []).includes(pid))) continue;
+      if (!((r.platforms || []).some(p => ppid(p) === pid))) continue;
       for (const v of (r.versions || [])){
         const key = v.title + ".json";
         if (!(key in m)) m[key] = r.genre_top || r.genre || "Other";
       }
     }
     return m;
+  }
+  let GMAP_ALL = null;
+  function genreByJsonAll(){
+    if (GMAP_ALL) return GMAP_ALL;
+    const m = {};
+    if (typeof DATA !== "undefined" && DATA) for (const r of DATA) for (const v of (r.versions || [])){
+      const key = v.title + ".json";
+      if (!(key in m)) m[key] = r.genre_top || r.genre || "Other";
+    }
+    GMAP_ALL = m;
+    return m;
+  }
+  // Resolution d'un nom de fichier JSON vers un genre : d'abord les jeux de
+  // cette plateforme, puis toute la base (un core sans donnees dediees ne
+  // doit pas bloquer le classement), par titre exact puis par nom de base.
+  function genreResolver(pid){
+    const gmap = genreByJson(pid), all = genreByJsonAll();
+    const bm = baseGenreMap(gmap), ba = baseGenreMap(all);
+    return (name) => { const base = name.replace(/\.json$/, "").split(" (")[0]; return gmap[name] || all[name] || bm[base] || ba[base]; };
   }
   async function installCore(pid, logFn, prog){
     const L = logFn || plog;
@@ -4487,18 +4509,21 @@ window.addEventListener("DOMContentLoaded", () => {
         const useGenre = filing === "genre" || (filing === "auto" && list.length > 6);
         if (!useGenre) continue;
         const gmap = genreByJson(pidX);
+        const gall = genreByJsonAll();
+        const baseAll = baseGenreMap(gall);
         const baseMap = {};
         let moved = 0;
         for (const p of list){
           const fn = p.slice(prefix.length);
-          const g = gmap[fn];
+          const g = gmap[fn] || gall[fn];
           if (g){ genreDest.set(p, "Assets/" + pidX + "/" + g + "/" + fn); baseMap[fn.replace(/\.json$/, "").split(" (")[0]] = g; moved++; }
         }
         for (const path of files.keys()){
           if (!path.startsWith(prefix + "_alternatives/")) continue;
           const fn = path.slice(prefix.length + "_alternatives/".length);
           if (fn.includes("/")) continue;
-          const g = gmap[fn] || baseMap[fn.replace(/\.json$/, "").split(" (")[0]];
+          const base = fn.replace(/\.json$/, "").split(" (")[0];
+          const g = gmap[fn] || gall[fn] || baseMap[base] || baseAll[base];
           if (g){ genreDest.set(path, "Assets/" + pidX + "/" + g + "/_alternatives/" + fn); moved++; }
         }
         if (moved) L("Smart filing: " + pidX + " ships " + list.length + " games → instance JSONs filed by genre.");
@@ -4552,10 +4577,7 @@ window.addEventListener("DOMContentLoaded", () => {
     return out;
   }
   async function fileCoreByGenre(pid, coreId, L){
-    const gmap = genreByJson(pid);
-    if (!Object.keys(gmap).length){ L("No game data for " + pid + " — cannot file by genre.", "err"); return; }
-    const baseMap = baseGenreMap(gmap);
-    const genreOf = (name) => gmap[name] || baseMap[name.replace(/\.json$/, "").split(" (")[0]];
+    const genreOf = genreResolver(pid);
     let moved = 0, left = 0;
     for (const name of await listJsons(["Assets", pid, coreId])){
       const g = genreOf(name);
@@ -4565,12 +4587,12 @@ window.addEventListener("DOMContentLoaded", () => {
       const g = genreOf(name);
       if (g && await moveOnCard(["Assets", pid, coreId, "_alternatives", name], ["Assets", pid, g, "_alternatives", name])) moved++; else left++;
     }
-    L("Filed " + moved + " JSON(s) by genre for " + coreId + (left ? " (" + left + " left in place — no genre known)" : "") + ".", moved ? "ok" : undefined);
+    if (!moved && !left) L("No instance JSONs found in " + coreId + "/ — nothing to file.", "err");
+    else L("Filed " + moved + " JSON(s) by genre for " + coreId + (left ? " (" + left + " left in place — no genre known)" : "") + ".", moved ? "ok" : undefined);
     invalidateScan(pid);
   }
   async function unfileCore(pid, coreId, L){
-    const titles = new Set(Object.keys(genreByJson(pid)));
-    if (!titles.size){ L("No game data for " + pid + ".", "err"); return; }
+    const titles = new Set([...Object.keys(genreByJson(pid)), ...Object.keys(genreByJsonAll())]);
     const platDir = await getDir(SD, ["Assets", pid], false);
     if (!platDir){ L("Nothing on the card for " + pid + ".", "err"); return; }
     let moved = 0;
