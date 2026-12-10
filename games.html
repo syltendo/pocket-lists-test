@@ -3998,10 +3998,13 @@ window.addEventListener("DOMContentLoaded", () => {
   body.lb2 #lb2-install:disabled{opacity:.45;cursor:default}
   #lb2-pilotlog{width:100%;font:12px/1.6 ui-monospace,Menlo,Consolas,monospace;color:var(--muted);white-space:pre-wrap;word-break:break-word;max-height:130px;overflow-y:auto}
   #lb2-pilotlog .ok{color:var(--green,#3fb68b)} #lb2-pilotlog .err{color:#ff6b6b}
-  .pilot-rowbtn{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:4px 10px;font-size:12.5px;cursor:pointer;white-space:nowrap}
-  .pilot-rowbtn:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
+  .pilot-rowbtn,.pilot-optbtn{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:4px 10px;font-size:12.5px;cursor:pointer;white-space:nowrap}
+  .pilot-rowbtn:hover:not(:disabled),.pilot-optbtn:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
   .pilot-rowbtn.on{border-color:#3fb68b;color:#3fb68b}
-  .pilot-rowbtn:disabled{opacity:.45;cursor:default}
+  .pilot-rowbtn:disabled,.pilot-optbtn:disabled{opacity:.45;cursor:default}
+  .pilot-optbtn{margin-left:6px}
+  .pilot-menu{margin-top:6px;display:flex;flex-direction:column;gap:4px;align-items:stretch}
+  .pilot-menu button{background:var(--panel2);color:var(--text);border:1px solid var(--accent);border-radius:7px;padding:5px 10px;font-size:12.5px;cursor:pointer;text-align:left}
   td.pilot-sel,td.pilot-act{width:1%;white-space:nowrap}
   .pilot-cb{width:16px;height:16px;accent-color:var(--accent);cursor:pointer}
   #pilot-bar{position:fixed;left:0;right:0;bottom:0;z-index:80;background:var(--panel);border-top:2px solid var(--accent);padding:10px 16px;box-shadow:0 -6px 24px rgba(0,0,0,.5)}
@@ -4015,7 +4018,7 @@ window.addEventListener("DOMContentLoaded", () => {
   .pbar>div.ind{animation:pind 1.1s ease-in-out infinite alternate}
   @keyframes pind{from{margin-left:0}to{margin-left:60%}}
   .progtext{font:12px ui-monospace,Menlo,Consolas,monospace;color:var(--muted)}
-  #cv-grid .pilot-rowbtn{margin-top:8px}
+  #cv-grid .pilot-rowbtn,#cv-grid .pilot-optbtn{margin-top:8px}
 </style>
 <script>
 // ===== TEST — Pilote d'installation SD (Syl, 2026-12-09) : browse la librairie, installe un jeu a la fois depuis la lightbox =====
@@ -4439,6 +4442,18 @@ window.addEventListener("DOMContentLoaded", () => {
     const d = await getDir(SD, ["Cores", coreId], false);
     return !!(d && await getFileH(d, "core.json"));
   }
+  function genreByJson(pid){
+    const m = {};
+    if (typeof DATA === "undefined" || !DATA) return m;
+    for (const r of DATA){
+      if (!((r.platforms || []).includes(pid))) continue;
+      for (const v of (r.versions || [])){
+        const key = v.title + ".json";
+        if (!(key in m)) m[key] = r.genre_top || r.genre || "Other";
+      }
+    }
+    return m;
+  }
   async function installCore(pid, logFn, prog){
     const L = logFn || plog;
     const map = await loadPlat2Core();
@@ -4448,6 +4463,38 @@ window.addEventListener("DOMContentLoaded", () => {
     let files;
     try { files = await unzip(await fetchZipBytes(core.url, (loaded, total) => { if (prog) prog.update(total ? loaded / total : null, "Downloading " + core.coreId + "… " + fmtMB(loaded) + (total ? " / " + fmtMB(total) : "")); })); }
     catch (e) { if (prog) prog.done(); L("Download failed for " + core.coreId + ": " + e.message, "err"); return false; }
+    // Classement intelligent, comme pour les jeux : si le core livre beaucoup
+    // de jeux, ses JSONs partent dans les dossiers de genre (Auto : plus de 6).
+    const filing = localStorage.getItem("padb_pilot_filing") || "auto";
+    const genreDest = new Map();
+    {
+      const groups = new Map();
+      for (const path of files.keys()){
+        const mm = path.match(/^(Assets\/[^/]+\/[^/]+\/)([^/]+\.json)$/);
+        if (mm && mm[1].split("/")[2] !== "common"){ if (!groups.has(mm[1])) groups.set(mm[1], []); groups.get(mm[1]).push(path); }
+      }
+      for (const [prefix, list] of groups){
+        const pidX = prefix.split("/")[1];
+        const useGenre = filing === "genre" || (filing === "auto" && list.length > 6);
+        if (!useGenre) continue;
+        const gmap = genreByJson(pidX);
+        const baseMap = {};
+        let moved = 0;
+        for (const p of list){
+          const fn = p.slice(prefix.length);
+          const g = gmap[fn];
+          if (g){ genreDest.set(p, "Assets/" + pidX + "/" + g + "/" + fn); baseMap[fn.replace(/\.json$/, "").split(" (")[0]] = g; moved++; }
+        }
+        for (const path of files.keys()){
+          if (!path.startsWith(prefix + "_alternatives/")) continue;
+          const fn = path.slice(prefix.length + "_alternatives/".length);
+          if (fn.includes("/")) continue;
+          const g = gmap[fn] || baseMap[fn.replace(/\.json$/, "").split(" (")[0]];
+          if (g){ genreDest.set(path, "Assets/" + pidX + "/" + g + "/_alternatives/" + fn); moved++; }
+        }
+        if (moved) L("Smart filing: " + pidX + " ships " + list.length + " games → instance JSONs filed by genre.");
+      }
+    }
     const todo = [...files].filter(([path]) => {
       if (path.startsWith("Presets/")) return false;
       if (path.startsWith("Platforms/") && path.endsWith(".json")) return false;
@@ -4455,7 +4502,7 @@ window.addEventListener("DOMContentLoaded", () => {
     });
     let n = 0;
     for (const [path, data] of todo){
-      await writeFile(SD, path.split("/"), data); n++;
+      await writeFile(SD, (genreDest.get(path) || path).split("/"), data); n++;
       if (prog) prog.update(n / todo.length, "Writing files " + n + "/" + todo.length + " — " + core.coreId);
     }
     if (prog) prog.done();
@@ -4472,6 +4519,82 @@ window.addEventListener("DOMContentLoaded", () => {
     }
     L(coreId + " is not installed.", "err");
     return false;
+  }
+  // --- Options par core installe : reclasser ses JSONs apres coup ---
+  async function moveOnCard(fromParts, toParts){
+    const srcDir = await getDir(SD, fromParts.slice(0, -1), false);
+    const fh = srcDir && await getFileH(srcDir, fromParts[fromParts.length - 1]);
+    if (!fh) return false;
+    const data = await (await fh.getFile()).arrayBuffer();
+    await writeFile(SD, toParts, data);
+    await srcDir.removeEntry(fromParts[fromParts.length - 1]);
+    return true;
+  }
+  function baseGenreMap(gmap){
+    const m = {};
+    for (const k of Object.keys(gmap)){ const b = k.replace(/\.json$/, "").split(" (")[0]; if (!(b in m)) m[b] = gmap[k]; }
+    return m;
+  }
+  async function listJsons(parts){
+    const d = await getDir(SD, parts, false);
+    if (!d) return [];
+    const out = [];
+    for await (const e of d.values()) if (e.kind === "file" && e.name.endsWith(".json")) out.push(e.name);
+    return out;
+  }
+  async function fileCoreByGenre(pid, coreId, L){
+    const gmap = genreByJson(pid);
+    if (!Object.keys(gmap).length){ L("No game data for " + pid + " — cannot file by genre.", "err"); return; }
+    const baseMap = baseGenreMap(gmap);
+    const genreOf = (name) => gmap[name] || baseMap[name.replace(/\.json$/, "").split(" (")[0]];
+    let moved = 0, left = 0;
+    for (const name of await listJsons(["Assets", pid, coreId])){
+      const g = genreOf(name);
+      if (g && await moveOnCard(["Assets", pid, coreId, name], ["Assets", pid, g, name])) moved++; else left++;
+    }
+    for (const name of await listJsons(["Assets", pid, coreId, "_alternatives"])){
+      const g = genreOf(name);
+      if (g && await moveOnCard(["Assets", pid, coreId, "_alternatives", name], ["Assets", pid, g, "_alternatives", name])) moved++; else left++;
+    }
+    L("Filed " + moved + " JSON(s) by genre for " + coreId + (left ? " (" + left + " left in place — no genre known)" : "") + ".", moved ? "ok" : undefined);
+    invalidateScan(pid);
+  }
+  async function unfileCore(pid, coreId, L){
+    const titles = new Set(Object.keys(genreByJson(pid)));
+    if (!titles.size){ L("No game data for " + pid + ".", "err"); return; }
+    const platDir = await getDir(SD, ["Assets", pid], false);
+    if (!platDir){ L("Nothing on the card for " + pid + ".", "err"); return; }
+    let moved = 0;
+    for await (const e of platDir.values()){
+      if (e.kind !== "directory" || e.name === coreId || e.name === "common") continue;
+      for (const name of await listJsons(["Assets", pid, e.name]))
+        if (titles.has(name) && await moveOnCard(["Assets", pid, e.name, name], ["Assets", pid, coreId, name])) moved++;
+      for (const name of await listJsons(["Assets", pid, e.name, "_alternatives"]))
+        if (titles.has(name) && await moveOnCard(["Assets", pid, e.name, "_alternatives", name], ["Assets", pid, coreId, "_alternatives", name])) moved++;
+    }
+    L("Back to release layout: " + moved + " JSON(s) moved into " + coreId + "/.", moved ? "ok" : undefined);
+    invalidateScan(pid);
+  }
+  let openMenu = null;
+  function closeMenu(){ if (openMenu){ openMenu.remove(); openMenu = null; } }
+  document.addEventListener("click", (e) => { if (openMenu && !openMenu.contains(e.target) && !e.target.classList.contains("pilot-optbtn")) closeMenu(); });
+  function coreOptions(pid, coreId, anchorBtn){
+    if (openMenu && openMenu._anchor === anchorBtn){ closeMenu(); return; }
+    closeMenu();
+    const menu = document.createElement("div");
+    menu.className = "pilot-menu"; menu._anchor = anchorBtn;
+    const mk = (label, fn) => { const x = document.createElement("button"); x.type = "button"; x.textContent = label; x.addEventListener("click", async () => { closeMenu(); anchorBtn.disabled = true; showBar(); await fn(); anchorBtn.disabled = false; }); menu.appendChild(x); };
+    mk("📁 File by genre", () => fileCoreByGenre(pid, coreId, batchLog));
+    mk("↩ Back to release layout", () => unfileCore(pid, coreId, batchLog));
+    anchorBtn.parentElement.appendChild(menu);
+    openMenu = menu;
+  }
+  function mkOptBtn(pid, b){
+    const ob = document.createElement("button");
+    ob.type = "button"; ob.className = "pilot-optbtn"; ob.dataset.pid = pid; ob.textContent = "⚙ Options"; ob.disabled = true; ob.title = "Options for this core (installed cores only)";
+    ob.addEventListener("click", async (e) => { e.preventDefault(); e.stopPropagation(); const map = await loadPlat2Core(); const core = map[pid]; if (core) coreOptions(pid, core.coreId, ob); });
+    b._opt = ob;
+    return ob;
   }
   function decorateCvRows(){
     const body = document.getElementById("cv-body");
@@ -4490,6 +4613,7 @@ window.addEventListener("DOMContentLoaded", () => {
       b.type = "button"; b.className = "pilot-rowbtn"; b.dataset.pid = pid; b.textContent = "…";
       b.addEventListener("click", () => cvAction(pid, b));
       td.appendChild(b);
+      td.appendChild(mkOptBtn(pid, b));
       tr.appendChild(td);
       updateCvBtn(pid, b);
     }
@@ -4500,18 +4624,20 @@ window.addEventListener("DOMContentLoaded", () => {
       b.type = "button"; b.className = "pilot-rowbtn"; b.dataset.pid = pid; b.textContent = "…";
       b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); cvAction(pid, b); });
       card.appendChild(b);
+      card.appendChild(mkOptBtn(pid, b));
       updateCvBtn(pid, b);
     }
   }
   async function updateCvBtn(pid, b){
     const map = await loadPlat2Core();
     const core = map[pid];
-    if (!core){ b.textContent = "—"; b.disabled = true; b.title = "No downloadable core in the Library"; return; }
-    if (!SD){ b.textContent = "⬇ Install core"; b.disabled = true; return; }
+    if (!core){ b.textContent = "—"; b.disabled = true; b.title = "No downloadable core in the Library"; if (b._opt) b._opt.disabled = true; return; }
+    if (!SD){ b.textContent = "⬇ Install core"; b.disabled = true; if (b._opt) b._opt.disabled = true; return; }
     const inst = await coreState(core.coreId);
     b.textContent = inst ? "✓ Core installed — Remove" : "⬇ Install core";
     b.classList.toggle("on", inst);
     b.disabled = false;
+    if (b._opt) b._opt.disabled = !inst;
   }
   function refreshCvBtns(){ document.querySelectorAll(".pilot-rowbtn[data-pid]").forEach(b => updateCvBtn(b.dataset.pid, b)); }
   async function cvAction(pid, b){
