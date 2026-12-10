@@ -4201,6 +4201,177 @@ window.addEventListener("DOMContentLoaded", () => {
     return out;
   }
 
+  // --- Conversion MAME -> .rom (recettes MRA, cores Jotego) ---
+  // Port JS des builders Python eprouves (semantique mra-tools-c) :
+  // parties trouvees par CRC d'abord puis par nom, entrelacements (maps),
+  // littéraux hexadecimaux, offset/length/repeat, <patch> ignore (le
+  // asm_md5 Pocket est celui de l'assemblage NON patche), verification MD5.
+  const CRC_TABLE = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++){ let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  function crc32hex(u8){ let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) c = CRC_TABLE[(c ^ u8[i]) & 0xFF] ^ (c >>> 8); return ((c ^ 0xFFFFFFFF) >>> 0).toString(16).padStart(8, "0"); }
+  function md5hex(u8){
+    const S = [7,12,17,22,7,12,17,22,7,12,17,22,7,12,17,22,5,9,14,20,5,9,14,20,5,9,14,20,5,9,14,20,4,11,16,23,4,11,16,23,4,11,16,23,4,11,16,23,6,10,15,21,6,10,15,21,6,10,15,21,6,10,15,21];
+    const K = new Uint32Array(64);
+    for (let i = 0; i < 64; i++) K[i] = Math.floor(Math.abs(Math.sin(i + 1)) * 4294967296);
+    const len = u8.length;
+    const padded = new Uint8Array(((len + 9 + 63) >> 6) << 6);
+    padded.set(u8);
+    padded[len] = 0x80;
+    const dv = new DataView(padded.buffer);
+    dv.setUint32(padded.length - 8, (len << 3) >>> 0, true);
+    dv.setUint32(padded.length - 4, Math.floor(len / 536870912), true);
+    let a0 = 0x67452301, b0 = 0xefcdab89, c0 = 0x98badcfe, d0 = 0x10325476;
+    const M = new Uint32Array(16);
+    for (let chunk = 0; chunk < padded.length; chunk += 64){
+      for (let i = 0; i < 16; i++) M[i] = dv.getUint32(chunk + i * 4, true);
+      let A = a0, B = b0, C = c0, D = d0;
+      for (let i = 0; i < 64; i++){
+        let F, g;
+        if (i < 16){ F = (B & C) | (~B & D); g = i; }
+        else if (i < 32){ F = (D & B) | (~D & C); g = (5 * i + 1) % 16; }
+        else if (i < 48){ F = B ^ C ^ D; g = (3 * i + 5) % 16; }
+        else { F = C ^ (B | ~D); g = (7 * i) % 16; }
+        F = (F + A + K[i] + M[g]) | 0;
+        A = D; D = C; C = B;
+        B = (B + ((F << S[i]) | (F >>> (32 - S[i])))) | 0;
+      }
+      a0 = (a0 + A) | 0; b0 = (b0 + B) | 0; c0 = (c0 + C) | 0; d0 = (d0 + D) | 0;
+    }
+    return [a0, b0, c0, d0].map(x => { let s = ""; for (let i = 0; i < 4; i++) s += ((x >> (i * 8)) & 0xFF).toString(16).padStart(2, "0"); return s; }).join("");
+  }
+  function mraInt(s){ return /^0x/i.test(s) ? parseInt(s, 16) : parseInt(s, 10); }
+  function patternFromMap(mapStr, defaultIndex){
+    const n = mapStr.length;
+    let chars = "", mapIndex = defaultIndex, found = false;
+    for (let i = n - 1; i >= 0; i--){
+      if (mapStr[i] !== "0"){
+        if (!found){ mapIndex = n - i - 1; found = true; }
+        chars += String(parseInt(mapStr[i], 10) - 1);
+      }
+    }
+    return [chars, mapIndex];
+  }
+  function assembleMra(mraText, zipMaps){
+    const byName = new Map(), byCrc = new Map();
+    for (const zm of zipMaps) for (const [name, data] of zm){
+      const base = name.split("/").pop().toLowerCase();
+      if (!byName.has(base)) byName.set(base, data);
+      const crc = crc32hex(data);
+      if (!byCrc.has(crc)) byCrc.set(crc, data);
+    }
+    const doc = new DOMParser().parseFromString(mraText, "text/xml");
+    let romEl = null;
+    for (const el of doc.getElementsByTagName("rom")) if (el.getAttribute("index") === "0"){ romEl = el; break; }
+    if (!romEl) throw new Error("no rom index 0 in the MRA recipe");
+    const getPart = (el) => {
+      const name = el.getAttribute("name");
+      const crcAttr = (el.getAttribute("crc") || "").toLowerCase() || null;
+      let data = null;
+      if (crcAttr && byCrc.has(crcAttr)) data = byCrc.get(crcAttr);
+      else if (name && byName.has(name.toLowerCase())) data = byName.get(name.toLowerCase());
+      if (!data){
+        const txt = (el.textContent || "").replace(/[^0-9a-fA-F]/g, "");
+        if (txt){
+          const out = new Uint8Array(txt.length / 2);
+          for (let i = 0; i < out.length; i++) out[i] = parseInt(txt.substr(i * 2, 2), 16);
+          return out;
+        }
+        throw new Error("part not found in the MAME zip: " + (name || "?") + (crcAttr ? " (crc " + crcAttr + ")" : ""));
+      }
+      if (crcAttr && crc32hex(data) !== crcAttr) throw new Error("CRC mismatch for " + name + " — the zip part does not match the recipe (wrong MAME set version?)");
+      return data;
+    };
+    const slice = (el, data) => {
+      const offset = el.getAttribute("offset") ? mraInt(el.getAttribute("offset")) : 0;
+      if (offset >= data.length) return new Uint8Array(0);
+      let end = data.length;
+      const lenAttr = el.getAttribute("length") || el.getAttribute("size");
+      if (lenAttr){ const length = mraInt(lenAttr); if (length < data.length - offset) end = offset + length; }
+      return data.slice(offset, end);
+    };
+    const chunks = [];
+    const emitPart = (el) => {
+      const data = slice(el, getPart(el));
+      const repeat = el.getAttribute("repeat") ? mraInt(el.getAttribute("repeat")) : 1;
+      for (let i = 0; i < repeat; i++) chunks.push(data);
+    };
+    const emitInterleave = (el) => {
+      const width = Math.floor(parseInt(el.getAttribute("output") || el.getAttribute("width") || "8", 10) / 8);
+      const entries = [];
+      [...el.getElementsByTagName("part")].forEach((p, idx) => {
+        const data = slice(p, getPart(p));
+        let pattern, mapIndex;
+        if (p.getAttribute("pattern") !== null){ pattern = p.getAttribute("pattern"); mapIndex = idx; }
+        else if (p.getAttribute("map") !== null){ [pattern, mapIndex] = patternFromMap(p.getAttribute("map"), idx); }
+        else { pattern = "0"; mapIndex = idx; }
+        const offsets = [...pattern].map(c => parseInt(c, 10));
+        if (offsets.some(o => o >= offsets.length)) throw new Error("invalid pattern " + pattern + " from map " + p.getAttribute("map"));
+        entries.push([mapIndex, data, offsets]);
+      });
+      entries.sort((a, b) => a[0] - b[0]);
+      const nValues = Math.floor(entries[0][1].length / entries[0][2].length);
+      let total = 0;
+      for (const [, data, offsets] of entries){
+        if (data.length % offsets.length || Math.floor(data.length / offsets.length) !== nValues) throw new Error("interleaved part size mismatch");
+        total += offsets.length;
+      }
+      if (total !== width) throw new Error("interleave width mismatch: patterns give " + total + " bytes, output is " + width);
+      const buf = new Uint8Array(nValues * width);
+      let o = 0;
+      for (let i = 0; i < nValues; i++) for (const [, data, offsets] of entries){ const base = i * offsets.length; for (const off of offsets) buf[o++] = data[base + off]; }
+      const repeat = el.getAttribute("repeat") ? mraInt(el.getAttribute("repeat")) : 1;
+      for (let i = 0; i < repeat; i++) chunks.push(buf);
+    };
+    for (const child of romEl.children){
+      if (child.tagName === "part") emitPart(child);
+      else if (child.tagName === "interleave" || child.tagName === "group") emitInterleave(child);
+      else if (child.tagName === "patch") { /* MiSTer only: the Pocket asm_md5 is the unpatched assembly */ }
+      else throw new Error("unsupported element <" + child.tagName + "> in the recipe");
+    }
+    const total = chunks.reduce((a, c) => a + c.length, 0);
+    const out = new Uint8Array(total);
+    let o = 0;
+    for (const c of chunks){ out.set(c, o); o += c.length; }
+    return { bytes: out, asmMd5: romEl.getAttribute("asm_md5") };
+  }
+  async function convertFromMame(main, L){
+    const url = "https://raw.githubusercontent.com/jotego/jtbin/master/mra/" + encodeURIComponent(main.title + ".mra");
+    L("Fetching the MRA recipe for " + main.title + "…");
+    let mraText;
+    try {
+      const r = await fetch(url);
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      mraText = await r.text();
+    } catch (e){ L("MRA recipe not found for this game (" + e.message + ").", "err"); return null; }
+    const zipNames = new Set();
+    const m = mraText.match(/<rom[^>]*\bzip="([^"]*)"/);
+    if (m) for (const z of m[1].split(/[\s|]+/)) if (z) zipNames.add(z.toLowerCase());
+    if (main.set) zipNames.add((main.set + ".zip").toLowerCase());
+    const zipMaps = [], foundZips = [];
+    for (const zn of zipNames){
+      const fh = await findFile(LIB, zn, 0);
+      if (!fh) continue;
+      foundZips.push(zn);
+      zipMaps.push(await unzip(await (await fh.getFile()).arrayBuffer()));
+    }
+    if (!zipMaps.length){
+      L("MAME zip not found in your library (looked for: " + [...zipNames].join(", ") + ").", "err");
+      return null;
+    }
+    L("Assembling " + main.set + ".rom from " + foundZips.join(" + ") + "…");
+    let res;
+    try { res = assembleMra(mraText, zipMaps); }
+    catch (e){ L("MAME conversion failed: " + e.message, "err"); return null; }
+    if (res.asmMd5 && res.asmMd5 !== "None"){
+      const actual = md5hex(res.bytes);
+      if (actual !== res.asmMd5.toLowerCase()){
+        L("Assembled ROM does not match the recipe MD5 (" + actual + " vs " + res.asmMd5 + ") — wrong MAME set version?", "err");
+        return null;
+      }
+      L("Assembled " + main.set + ".rom (" + res.bytes.length.toLocaleString("en-US") + " bytes, MD5 verified).", "ok");
+    } else L("Assembled " + main.set + ".rom (" + res.bytes.length.toLocaleString("en-US") + " bytes; the recipe has no MD5 to verify against).", "ok");
+    return res.bytes;
+  }
+
   const RELAY = window.PILOT_RELAY || "https://pocket-core-relay.syltendo.workers.dev";
   function fmtMB(b){ return (b / 1048576).toFixed(1) + " MB"; }
   async function fetchZipBytes(url, onProg){
@@ -4317,7 +4488,19 @@ window.addEventListener("DOMContentLoaded", () => {
     else {
       L("Looking for " + romName + " in your library…");
       const found = await findFile(LIB, romName, 0);
-      if (!found) L("ROM not found in your library (only ready .rom files in this pilot).", "err");
+      if (!found && core.coreId.startsWith("jotego.")){
+        L("Ready-made " + romName + " not in your library — trying conversion from your MAME zips…");
+        const bytes = await convertFromMame(main, L);
+        if (bytes){
+          if (prog) prog.update(null, "Writing " + romName + "…");
+          await writeFile(SD, ["Assets", pid, "common", romName], bytes);
+          const back = await getFileH(await getDir(SD, ["Assets", pid, "common"], false), romName);
+          const size = back ? (await back.getFile()).size : -1;
+          if (size === bytes.length){ L("Converted ROM written and verified (" + size + " bytes).", "ok"); romOk = true; }
+          else L("Write verification failed: " + size + " vs " + bytes.length + " bytes.", "err");
+        }
+      }
+      else if (!found) L("ROM not found in your library.", "err");
       else {
         const file = await found.getFile();
         if (prog) prog.update(null, "Copying " + romName + " (" + fmtMB(file.size) + ")…");
