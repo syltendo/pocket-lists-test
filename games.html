@@ -4001,6 +4001,7 @@ window.addEventListener("DOMContentLoaded", () => {
   .pilot-rowbtn,.pilot-optbtn{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:4px 10px;font-size:12.5px;cursor:pointer;white-space:nowrap}
   .pilot-rowbtn:hover:not(:disabled),.pilot-optbtn:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
   .pilot-rowbtn.on{border-color:#3fb68b;color:#3fb68b}
+  .pilot-rowbtn.srcmiss{opacity:.55}
   .pilot-rowbtn:disabled,.pilot-optbtn:disabled{opacity:.45;cursor:default}
   .pilot-cvbox{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
   .pilot-installed{color:#3fb68b;font-size:12.5px;padding:4px 2px;white-space:nowrap}
@@ -4091,6 +4092,19 @@ window.addEventListener("DOMContentLoaded", () => {
 (function(){
   const LIB_API = "https://openfpga-library.github.io/analogue-pocket/api/v3/cores.json";
   let SD = null, LIB = null, CUR = null, PLAT2CORE = null, busy = false;
+  let LIBINDEX = null; // noms de fichiers (minuscules) de la bibliotheque, indexes a la selection
+  async function indexLibrary(){
+    LIBINDEX = null;
+    if (!LIB) return;
+    const set = new Set();
+    const walk = async (dir, depth) => {
+      for await (const e of dir.values()){
+        if (e.kind === "file") set.add(e.name.toLowerCase());
+        else if (e.kind === "directory" && depth < 6) await walk(e, depth + 1);
+      }
+    };
+    try { await walk(LIB, 0); LIBINDEX = set; } catch (e) { LIBINDEX = null; }
+  }
 
   function logEl(){ return document.getElementById("lb2-pilotlog"); }
   function plog(msg, cls){
@@ -4114,16 +4128,44 @@ window.addEventListener("DOMContentLoaded", () => {
     else {
       const main = (r.versions || [])[0] || { set: r.set, title: r.title };
       plog("Ready: " + r.title + " — core " + (r.platforms || ["?"])[0] + ", ROM " + main.set + ".rom, " + (() => { const m = localStorage.getItem("padb_pilot_filing") || "auto"; return m === "genre" ? "genre folder \"" + (r.genre_top || r.genre || "Other") + "\"" : m === "release" ? "release layout" : "smart filing (genre folders if the core ships 7+ games)"; })() + ".");
+      availabilityHint(r);
     }
     syncBtn();
   };
+  // Dit exactement quel(s) fichier(s) mettre dans le dossier bibliotheque,
+  // et lesquels manquent — avant meme de cliquer Install.
+  async function availabilityHint(r){
+    const main = (r.versions || [])[0] || { set: r.set, title: r.title };
+    if (!main.set || !LIBINDEX) return;
+    const romName = main.set + ".rom";
+    if (LIBINDEX.has(romName.toLowerCase())){ plog("✓ " + romName + " found in your library.", "ok"); return; }
+    let core = null;
+    try { core = (await loadPlat2Core())[ppid((r.platforms || [])[0] || "")]; } catch (e) {}
+    if (CUR !== r) return;
+    if (core && core.coreId.startsWith("jotego.")){
+      let mraText = null;
+      try { mraText = await fetchMra(main.title); } catch (e) {}
+      if (CUR !== r) return;
+      if (mraText){
+        const zips = mraZipNames(mraText, main);
+        const missing = zips.filter(z => !LIBINDEX.has(z));
+        const list = zips.map(z => z + " " + (LIBINDEX.has(z) ? "✓" : "✗")).join(", ");
+        if (missing.length) plog("Needs in your library: " + list + " — or a ready " + romName + ".", "err");
+        else plog("MAME zip(s) in your library: " + list + " — conversion will run on install.", "ok");
+        return;
+      }
+    }
+    plog("Needs " + romName + " in your library — ✗ not found.", "err");
+  }
 
   // --- Barre jaune : boutons SD / bibliotheque ---
   function wireBanner(){
     const b = document.getElementById("testbanner");
     if (!b) return void setTimeout(wireBanner, 120);
     const mk = (id, label) => { const x = document.createElement("button"); x.type = "button"; x.id = id; x.textContent = label; return x; };
-    const sdB = mk("pilot-sd", "💾 SD card…"), libB = mk("pilot-lib", "🗂 ROM library…");
+    const sdB = mk("pilot-sd", "💾 SD card…"), libB = mk("pilot-lib", "🗂 ROM library…"), rescanB = mk("pilot-librescan", "↻");
+    rescanB.title = "Re-scan the library folder (after adding files)";
+    rescanB.disabled = true;
     const st = document.createElement("span"); st.className = "pstat"; st.id = "pilot-status"; st.textContent = "no card chosen";
     const gl = document.createElement("label"); gl.style.cssText = "display:inline-flex;align-items:center;gap:4px;cursor:pointer";
     if (localStorage.getItem("padb_pilot_genre")) { localStorage.setItem("padb_pilot_filing", "genre"); localStorage.removeItem("padb_pilot_genre"); }
@@ -4132,15 +4174,31 @@ window.addEventListener("DOMContentLoaded", () => {
     gsel.value = localStorage.getItem("padb_pilot_filing") || "auto";
     gsel.addEventListener("change", () => localStorage.setItem("padb_pilot_filing", gsel.value));
     gl.append(gsel);
-    b.append(sdB, libB, gl, st);
-    const setStatus = () => { st.textContent = (SD ? "SD: " + SD.name : "no card") + " · " + (LIB ? "library: " + LIB.name : "no library"); };
+    b.append(sdB, libB, rescanB, gl, st);
+    const setStatus = () => { st.textContent = (SD ? "SD: " + SD.name : "no card") + " · " + (LIB ? "library: " + LIB.name + (LIBINDEX ? " (" + LIBINDEX.size.toLocaleString("en-US") + " files)" : "") : "no library"); };
     sdB.addEventListener("click", async () => {
       try { SD = await window.showDirectoryPicker({ mode: "readwrite" }); setStatus(); if (CUR) window.pilotOnShow(CUR); decorateRows(); refreshRowStates(); refreshCvBtns(); } catch (e) {}
     });
     libB.addEventListener("click", async () => {
-      try { LIB = await window.showDirectoryPicker({ mode: "read" }); setStatus(); if (CUR) window.pilotOnShow(CUR); } catch (e) {}
+      try { LIB = await window.showDirectoryPicker({ mode: "read" }); rescanB.disabled = false; await indexLibrary(); setStatus(); refreshRowStates(); if (CUR) window.pilotOnShow(CUR); } catch (e) {}
     });
-    if (!window.showDirectoryPicker){ sdB.disabled = true; libB.disabled = true; st.textContent = "Chrome or Edge required"; }
+    rescanB.addEventListener("click", async () => {
+      if (!LIB) return;
+      rescanB.disabled = true;
+      await indexLibrary();
+      setStatus(); refreshRowStates(); if (CUR) window.pilotOnShow(CUR);
+      rescanB.disabled = false;
+    });
+    // L'utilisateur ajoute des fichiers dans le Finder puis revient : on
+    // re-indexe tout seul et on met a jour les indications si ca a change.
+    window.addEventListener("focus", async () => {
+      if (!LIB || busy) return;
+      const before = LIBINDEX;
+      await indexLibrary();
+      const changed = !before || !LIBINDEX || before.size !== LIBINDEX.size || [...LIBINDEX].some(n => !before.has(n));
+      if (changed){ setStatus(); refreshRowStates(); if (CUR) window.pilotOnShow(CUR); }
+    });
+    if (!window.showDirectoryPicker){ sdB.disabled = true; libB.disabled = true; rescanB.disabled = true; st.textContent = "Chrome or Edge required"; }
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", wireBanner); else wireBanner();
 
@@ -4333,18 +4391,32 @@ window.addEventListener("DOMContentLoaded", () => {
     for (const c of chunks){ out.set(c, o); o += c.length; }
     return { bytes: out, asmMd5: romEl.getAttribute("asm_md5") };
   }
+  const MRACACHE = new Map();
+  async function fetchMra(title){
+    if (MRACACHE.has(title)){
+      const v = MRACACHE.get(title);
+      if (v) return v;
+      throw new Error("HTTP 404");
+    }
+    const r = await fetch("https://raw.githubusercontent.com/jotego/jtbin/master/mra/" + encodeURIComponent(title + ".mra"));
+    if (!r.ok){ MRACACHE.set(title, null); throw new Error("HTTP " + r.status); }
+    const text = await r.text();
+    MRACACHE.set(title, text);
+    return text;
+  }
+  function mraZipNames(mraText, main){
+    const names = [];
+    const m = mraText.match(/<rom[^>]*\bzip="([^"]*)"/);
+    if (m) for (const z of m[1].split(/[\s|]+/)) if (z && !names.includes(z.toLowerCase())) names.push(z.toLowerCase());
+    if (!names.length && main.set) names.push((main.set + ".zip").toLowerCase());
+    return names;
+  }
   async function convertFromMame(main, L){
-    const url = "https://raw.githubusercontent.com/jotego/jtbin/master/mra/" + encodeURIComponent(main.title + ".mra");
     L("Fetching the MRA recipe for " + main.title + "…");
     let mraText;
-    try {
-      const r = await fetch(url);
-      if (!r.ok) throw new Error("HTTP " + r.status);
-      mraText = await r.text();
-    } catch (e){ L("MRA recipe not found for this game (" + e.message + ").", "err"); return null; }
-    const zipNames = new Set();
-    const m = mraText.match(/<rom[^>]*\bzip="([^"]*)"/);
-    if (m) for (const z of m[1].split(/[\s|]+/)) if (z) zipNames.add(z.toLowerCase());
+    try { mraText = await fetchMra(main.title); }
+    catch (e){ L("MRA recipe not found for this game (" + e.message + ").", "err"); return null; }
+    const zipNames = new Set(mraZipNames(mraText, main));
     if (main.set) zipNames.add((main.set + ".zip").toLowerCase());
     const zipMaps = [], foundZips = [];
     for (const zn of zipNames){
@@ -4658,8 +4730,12 @@ window.addEventListener("DOMContentLoaded", () => {
     if (!pid || !SD) return;
     const scan = await scanPlatform(pid);
     const inst = isInstalled(g, scan);
-    b.textContent = inst ? "✓ Installed — Remove" : "⬇ Install";
+    const main = (g.versions || [])[0] || { set: g.set };
+    const srcMissing = !inst && LIBINDEX && main.set && !LIBINDEX.has((main.set + ".rom").toLowerCase()) && !LIBINDEX.has((main.set + ".zip").toLowerCase());
+    b.textContent = inst ? "✓ Installed — Remove" : srcMissing ? "⬇ Install ⚠" : "⬇ Install";
     b.classList.toggle("on", inst);
+    b.classList.toggle("srcmiss", !!srcMissing);
+    b.title = srcMissing ? "ROM source not in your library — needs " + main.set + ".rom (or " + main.set + ".zip for Jotego cores)" : "";
     b.disabled = false;
   }
   function refreshRowStates(){
