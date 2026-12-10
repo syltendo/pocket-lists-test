@@ -811,7 +811,7 @@ function askModal(message, okLabel, cancelLabel, danger){
     const panel = document.createElement("div"); panel.className = "ask-panel"; panel.setAttribute("role", "alertdialog");
     const msg = document.createElement("div"); msg.className = "ask-msg"; msg.textContent = message;
     const acts = document.createElement("div"); acts.className = "ask-actions";
-    const done = v => { document.removeEventListener("keydown", onKey, true); back.remove(); resolve(v); };
+    const done = v => { document.removeEventListener("keydown", onKey, true); back.remove(); syncScrollLock(); resolve(v); };
     const onKey = e => { if (e.key === "Escape"){ e.preventDefault(); done(false); } };
     if (cancelLabel){
       const c = document.createElement("button"); c.type = "button"; c.className = "ask-cancel"; c.textContent = cancelLabel;
@@ -824,6 +824,7 @@ function askModal(message, okLabel, cancelLabel, danger){
     back.addEventListener("click", e => { if (e.target === back) done(false); });
     document.addEventListener("keydown", onKey, true);
     document.body.appendChild(back);
+    syncScrollLock();
     (danger && cancelLabel ? acts.querySelector(".ask-cancel") : ok).focus();
   });
 }
@@ -838,7 +839,7 @@ function askConfirmCheck(message, okLabel, danger, checkLabel){
     const cb = document.createElement("input"); cb.type = "checkbox";
     lab.append(cb, document.createTextNode(" " + checkLabel));
     const acts = document.createElement("div"); acts.className = "ask-actions";
-    const done = v => { document.removeEventListener("keydown", onKey, true); back.remove(); resolve(v); };
+    const done = v => { document.removeEventListener("keydown", onKey, true); back.remove(); syncScrollLock(); resolve(v); };
     const onKey = e => { if (e.key === "Escape"){ e.preventDefault(); done(false); } };
     const c = document.createElement("button"); c.type = "button"; c.className = "ask-cancel"; c.textContent = "Cancel";
     c.addEventListener("click", () => done(false));
@@ -850,6 +851,7 @@ function askConfirmCheck(message, okLabel, danger, checkLabel){
     back.addEventListener("click", e => { if (e.target === back) done(false); });
     document.addEventListener("keydown", onKey, true);
     document.body.appendChild(back);
+    syncScrollLock();
     c.focus();
   });
 }
@@ -1906,7 +1908,8 @@ function stopLB(){ const vid = $("lb-vid"); if (vid) vid.pause(); }
 function syncScrollLock(){
   const lb = $("lightbox"), am = $("admin-modal");
   const on = (lb && !lb.hidden) || (am && !am.hidden)
-    || ["aboutmodal", "statsview", "pickmodal"].some(id => { const m = $(id); return m && !m.hidden; });
+    || ["aboutmodal", "statsview", "pickmodal"].some(id => { const m = $(id); return m && !m.hidden; })
+    || !!document.querySelector(".ask-back");
   document.body.style.overflow = on ? "hidden" : "";
   document.body.style.overscrollBehavior = on ? "none" : "";
 }
@@ -5780,7 +5783,8 @@ window.addEventListener("DOMContentLoaded", () => {
     panel.appendChild(acts);
     back.appendChild(panel);
     document.body.appendChild(back);
-    const dismiss = () => { back.remove(); document.removeEventListener("keydown", onKey); };
+    syncScrollLock();
+    const dismiss = () => { back.remove(); document.removeEventListener("keydown", onKey); syncScrollLock(); };
     const onKey = e => { if (e.key === "Escape") dismiss(); };
     document.addEventListener("keydown", onKey);
     back.addEventListener("click", e => { if (e.target === back) dismiss(); });
