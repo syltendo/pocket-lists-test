@@ -4166,6 +4166,12 @@ window.addEventListener("DOMContentLoaded", () => {
         return;
       }
     }
+    if (core && core.coreId.startsWith("EmDav.CPS3")){
+      const zip = main.set + ".zip";
+      if (LIBINDEX.has(zip.toLowerCase())){ plog("✓ " + zip + " found in your library — CPS-3 packing will run on install.", "ok"); return; }
+      plog("Needs " + romName + " or " + zip + " in your library — ✗ not found.", "err");
+      return;
+    }
     plog("Needs " + romName + " in your library — ✗ not found.", "err");
   }
 
@@ -4602,6 +4608,108 @@ window.addEventListener("DOMContentLoaded", () => {
     if (!core) return null;
     return { ...core, pid: core.pids.includes(pid) ? pid : (core.pids[0] || pid) };
   }
+  // --- Packing CPS-3 (EmDav) depuis les zips MAME de la bibliotheque ---
+  // Port de Tools/CPS3/Pack-Cps3.ps1 : puces identifiees par SHA-1
+  // contre cps3_sets.json (livre dans le zip du core), entrelacement
+  // programme/graphismes, en-tete 32 octets. Aucun octet ne sort.
+  async function sha1Hex(bytes){
+    const d = await crypto.subtle.digest("SHA-1", bytes);
+    return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, "0")).join("");
+  }
+  async function packCps3(game, coreFiles, L, prog){
+    const cfgRaw = coreFiles.get("Tools/CPS3/cps3_sets.json");
+    if (!cfgRaw){ L("cps3_sets.json not found in the core release — cannot pack.", "err"); return null; }
+    let cfg;
+    try { cfg = (JSON.parse(new TextDecoder().decode(cfgRaw)) || {}).games[game]; } catch (e) {}
+    if (!cfg){ L("No CPS-3 packing recipe for " + game + ".", "err"); return null; }
+    const bios = cfg.chips[0];
+    const wanted = new Map(cfg.chips.map(c => [c.sha1, c.name]));
+    if (cfg.noCdAlternative) wanted.set(cfg.noCdAlternative.sha1, bios.name);
+    const zipNames = [game + ".zip", cfg.noCdSet + ".zip"];
+    if (cfg.noCdAlternative) zipNames.push(cfg.noCdAlternative.set + ".zip");
+    const sources = [];
+    for (const zn of zipNames){
+      const fh = await findFile(LIB, zn, 0);
+      if (fh) sources.push([zn, fh]);
+    }
+    if (!sources.length){ L("MAME zip not found in your library (looked for: " + zipNames.join(", ") + ").", "err"); return null; }
+    L("Packing " + game + ".rom from " + sources.map(s => s[0]).join(" + ") + "…");
+    const found = new Map();
+    const COMBINED = new Set(["10", "20", "30", "31", "40", "41", "50", "51", "60", "61"]);
+    const readChip = async (data) => {
+      if (data.length !== 0x80000 && data.length !== 0x200000) return;
+      const d = await sha1Hex(data);
+      if (wanted.has(d)){
+        const name = wanted.get(d);
+        if (!found.has(name) || d === bios.sha1) found.set(name, data);
+      }
+    };
+    const readCombined = async (data, name) => {
+      const expected = (name === "50" && game !== "sfiii3") ? 0x400000 : 0x800000;
+      if (data.length !== expected) return;
+      const stride = (name === "10" || name === "20") ? 4 : 2;
+      for (let base = 0; base < data.length; base += 0x200000 * stride){
+        for (let lane = 0; lane < stride; lane++){
+          const chip = new Uint8Array(0x200000);
+          for (let i = 0; i < 0x200000; i++) chip[i] = data[base + i * stride + lane];
+          await readChip(chip);
+        }
+      }
+    };
+    const readArchive = async (bytes, allowNested) => {
+      const entries = await unzip(bytes);
+      for (const [path, data] of entries){
+        const base = path.split("/").pop();
+        if (allowNested && zipNames.includes(base)) await readArchive(data.slice().buffer, false);
+        else if (COMBINED.has(base)) await readCombined(data, base);
+        else await readChip(data);
+      }
+    };
+    for (const [zn, fh] of sources){
+      if (prog) prog.update(null, "Reading " + zn + "…");
+      await readArchive(await (await fh.getFile()).arrayBuffer(), true);
+    }
+    const missing = cfg.chips.filter(c => !found.has(c.name)).map(c => c.name);
+    if (missing.length){
+      L("Missing CPS-3 chip(s) in your zips: " + missing.join(", ") + " — a merged set or the NoCD set (" + cfg.noCdSet + ".zip) usually completes it.", "err");
+      return null;
+    }
+    if (prog) prog.update(null, "Assembling " + game + ".rom…");
+    const third = game === "sfiii3";
+    const banks = third ? [0, 0x100, 0x2100, 0x4100, 0x6100, 0x8100, 0xffff] : [0, 0x100, 0x1100, 0x3100, 0x5100, 0xffff, 0xffff];
+    const expected = third ? 0x5080020 : 0x2c80020;
+    const img = new Uint8Array(expected);
+    let pos = 0;
+    const header = new Uint8Array(32);
+    banks.forEach((v, i) => { header[2 * i] = v >> 8; header[2 * i + 1] = v & 0xff; });
+    const hc = cfg.headerConfig;
+    for (let i = 0; i < 10; i++) header[16 + i] = parseInt(hc.slice(2 * i, 2 * i + 2), 16);
+    img.set(header, pos); pos += 32;
+    img.set(found.get(bios.name), pos); pos += 0x80000;
+    for (const slot of (third ? [1, 2] : [1])){
+      const a = found.get(game + "-simm" + slot + ".0"), b = found.get(game + "-simm" + slot + ".1"),
+            c = found.get(game + "-simm" + slot + ".2"), d = found.get(game + "-simm" + slot + ".3");
+      for (let i = 0; i < a.length; i++){
+        img[pos + 4 * i] = b[i]; img[pos + 4 * i + 1] = a[i];
+        img[pos + 4 * i + 2] = d[i]; img[pos + 4 * i + 3] = c[i];
+      }
+      pos += a.length * 4;
+    }
+    const lastSlot = third ? 6 : 5;
+    for (let slot = 3; slot <= lastSlot; slot++){
+      const lanes = (slot === 5 && !third) ? 2 : 8;
+      for (let lane = 0; lane < lanes; lane += 2){
+        const even = found.get(game + "-simm" + slot + "." + lane), odd = found.get(game + "-simm" + slot + "." + (lane + 1));
+        for (let i = 0; i < even.length; i++){
+          img[pos + 2 * i] = odd[i]; img[pos + 2 * i + 1] = even[i];
+        }
+        pos += even.length * 2;
+      }
+    }
+    if (pos !== expected){ L("Packed size mismatch: " + pos + " vs " + expected + ".", "err"); return null; }
+    L("Assembled " + game + ".rom (" + expected.toLocaleString("en-US") + " bytes, all " + cfg.chips.length + " chips SHA-1 verified).", "ok");
+    return img;
+  }
   const coreInstallDecisions = new Map();
   async function install(g, logFn, prog){
     const L = logFn || plog;
@@ -4703,6 +4811,18 @@ window.addEventListener("DOMContentLoaded", () => {
           const back = await getFileH(await getDir(SD, ["Assets", pid, "common"], false), romName);
           const size = back ? (await back.getFile()).size : -1;
           if (size === bytes.length){ L("Converted ROM written and verified (" + size + " bytes).", "ok"); romOk = true; }
+          else L("Write verification failed: " + size + " vs " + bytes.length + " bytes.", "err");
+        }
+      }
+      else if (!found && core.coreId.startsWith("EmDav.CPS3")){
+        L("Ready-made " + romName + " not in your library — trying CPS-3 packing from your MAME zips…");
+        const bytes = await packCps3(main.set, files, L, prog);
+        if (bytes){
+          if (prog) prog.update(null, "Writing " + romName + "…");
+          await writeFile(SD, ["Assets", pid, "common", romName], bytes);
+          const back = await getFileH(await getDir(SD, ["Assets", pid, "common"], false), romName);
+          const size = back ? (await back.getFile()).size : -1;
+          if (size === bytes.length){ L("Packed ROM written and verified (" + size + " bytes).", "ok"); romOk = true; }
           else L("Write verification failed: " + size + " vs " + bytes.length + " bytes.", "err");
         }
       }
