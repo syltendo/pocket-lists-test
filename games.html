@@ -791,6 +791,44 @@
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+// Modale de confirmation maison (Syl, 2026-12-10) : remplace les
+// confirm()/alert() natifs de Chrome par des popups du site.
+function askModal(message, okLabel, cancelLabel, danger){
+  return new Promise(resolve => {
+    if (!document.getElementById("ask-style")){
+      const st = document.createElement("style"); st.id = "ask-style";
+      st.textContent = ".ask-back{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:400;display:flex;align-items:center;justify-content:center;padding:18px}"
+        + ".ask-panel{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:14px;max-width:420px;width:100%;padding:22px 24px;box-shadow:0 18px 50px rgba(0,0,0,.5)}"
+        + ".ask-msg{font-size:15px;line-height:1.5;white-space:pre-line;margin-bottom:20px}"
+        + ".ask-actions{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}"
+        + ".ask-actions button{font:inherit;font-size:14px;padding:9px 18px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);color:var(--text);cursor:pointer}"
+        + ".ask-actions button:hover{border-color:var(--muted)}"
+        + ".ask-actions .ask-ok{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}"
+        + ".ask-actions .ask-ok.danger{background:#c0392b;border-color:#c0392b}";
+      document.head.appendChild(st);
+    }
+    const back = document.createElement("div"); back.className = "ask-back";
+    const panel = document.createElement("div"); panel.className = "ask-panel"; panel.setAttribute("role", "alertdialog");
+    const msg = document.createElement("div"); msg.className = "ask-msg"; msg.textContent = message;
+    const acts = document.createElement("div"); acts.className = "ask-actions";
+    const done = v => { document.removeEventListener("keydown", onKey, true); back.remove(); resolve(v); };
+    const onKey = e => { if (e.key === "Escape"){ e.preventDefault(); done(false); } };
+    if (cancelLabel){
+      const c = document.createElement("button"); c.type = "button"; c.className = "ask-cancel"; c.textContent = cancelLabel;
+      c.addEventListener("click", () => done(false)); acts.appendChild(c);
+    }
+    const ok = document.createElement("button"); ok.type = "button";
+    ok.className = "ask-ok" + (danger ? " danger" : ""); ok.textContent = okLabel || "OK";
+    ok.addEventListener("click", () => done(true)); acts.appendChild(ok);
+    panel.append(msg, acts); back.appendChild(panel);
+    back.addEventListener("click", e => { if (e.target === back) done(false); });
+    document.addEventListener("keydown", onKey, true);
+    document.body.appendChild(back);
+    (danger && cancelLabel ? acts.querySelector(".ask-cancel") : ok).focus();
+  });
+}
+const askConfirm = (message, okLabel, danger) => askModal(message, okLabel || "OK", "Cancel", danger);
+const askAlert = message => askModal(message, "OK", null, false);
 const FLAGS = {Japan:"🇯🇵", USA:"🇺🇸", Europe:"🇪🇺", World:"🌍", Asia:"🌏", Korea:"🇰🇷", Brazil:"🇧🇷",
                Australia:"🇦🇺", Canada:"🇨🇦", China:"🇨🇳", Taiwan:"🇹🇼", "Hong Kong":"🇭🇰", Germany:"🇩🇪",
                France:"🇫🇷", Spain:"🇪🇸", Italy:"🇮🇹", UK:"🇬🇧"};
@@ -3662,19 +3700,19 @@ fetch("https://syltendo.github.io/pocket-arcade/games.json", {cache: "no-cache"}
   });
   $("listtitle").addEventListener("click", () => { const l = activeList(); if (l && l !== sharedList) startTitleEdit(); });
   $("listdesc").addEventListener("click", () => { const l = activeList(); if (l && l !== sharedList) startDescEdit(); });
-  $("l-del").addEventListener("click", () => {
+  $("l-del").addEventListener("click", async () => {
     const l = activeList(); if (!l || l === sharedList) return;
-    if (confirm(`Delete the list “${l.name}”?`)) {
+    if (await askConfirm(`Delete the list “${l.name}”?`, "Delete list", true)) {
       lists = lists.filter(x => x.id !== l.id); activeListId = ""; saveLists();
       refreshListHead(); apply();
     }
   });
   $("l-share").addEventListener("click", async () => {
-    const l = activeList(); if (!l) { alert("Select a list first."); return; }
+    const l = activeList(); if (!l) { askAlert("Select a list first."); return; }
     const payload = btoa(unescape(encodeURIComponent(JSON.stringify({name: l.name, games: l.games, blurbs: l.blurbs || {}, desc: l.desc || ""}))))
       .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
     const url = location.origin + location.pathname + "#l=" + payload;
-    try { await navigator.clipboard.writeText(url); alert("Share link copied — anyone opening it can view this list and save a copy."); }
+    try { await navigator.clipboard.writeText(url); askAlert("Share link copied — anyone opening it can view this list and save a copy."); }
     catch(e) { prompt("Copy this share link:", url); }
   });
   // Picker d'ajout a une liste (Syl, 2026-12-09) : version allegee — la
@@ -4746,7 +4784,7 @@ window.addEventListener("DOMContentLoaded", () => {
     // Core absent de la carte : proposer de l'installer (Syl, 2026-12-10).
     if (!(await coreState(core.coreId))){
       if (!coreInstallDecisions.has(core.coreId))
-        coreInstallDecisions.set(core.coreId, confirm("The core " + core.coreId + " is not on the card yet.\n\nInstall it too, so " + g.title + " can run?"));
+        coreInstallDecisions.set(core.coreId, await askConfirm("The core " + core.coreId + " is not on the card yet.\n\nInstall it too, so " + g.title + " can run?", "Install core"));
       if (!coreInstallDecisions.get(core.coreId)){
         L("Core " + core.coreId + " not installed — game install skipped. Install the core from the Cores view, or retry and accept.", "err");
         return false;
@@ -4973,9 +5011,9 @@ window.addEventListener("DOMContentLoaded", () => {
   async function batchRun(mode){
     const keys = [...SELSET];
     if (!keys.length) return;
-    if (!SD){ alert("Pick the SD card in the sidebar first."); return; }
-    if (mode === "install" && !LIB){ alert("Pick your ROM library in the sidebar first."); return; }
-    if (mode === "remove" && !confirm("Remove " + keys.length + " game(s) from the card? (instance JSONs and ROMs — the cores stay)")) return;
+    if (!SD){ askAlert("Pick the SD card in the sidebar first."); return; }
+    if (mode === "install" && !LIB){ askAlert("Pick your ROM library in the sidebar first."); return; }
+    if (mode === "remove" && !(await askConfirm("Remove " + keys.length + " game(s) from the card?\n\nInstance JSONs and ROMs — the cores stay.", "Remove", true))) return;
     let ok = 0, fail = 0;
     for (let i = 0; i < keys.length; i++){
       const g = recByKey(keys[i]);
@@ -5064,15 +5102,15 @@ window.addEventListener("DOMContentLoaded", () => {
   async function rowAction(key, b){
     const g = recByKey(key);
     if (!g) return;
-    if (!SD){ alert("Pick the SD card in the sidebar first."); return; }
+    if (!SD){ askAlert("Pick the SD card in the sidebar first."); return; }
     const pid = ppid((g.platforms || [])[0] || "");
     const scan = await scanPlatform(pid);
     b.disabled = true;
     showBar();
     if (await gameInstalled(g, scan)){
-      if (confirm("Remove " + g.title + " from the card? (its instance JSON and ROM — the core stays)")) await uninstall(g, batchLog);
+      if (await askConfirm("Remove " + g.title + " from the card?\n\nIts instance JSON and ROM — the core stays.", "Remove", true)) await uninstall(g, batchLog);
     } else {
-      if (!LIB){ alert("Pick your ROM library in the sidebar first."); b.disabled = false; return; }
+      if (!LIB){ askAlert("Pick your ROM library in the sidebar first."); b.disabled = false; return; }
       await install(g, batchLog, barProg);
     }
     invalidateScan(pid);
@@ -5296,7 +5334,7 @@ window.addEventListener("DOMContentLoaded", () => {
     mk("📁 File by genre", () => fileCoreByGenre(pid, core, collect));
     mk("↩ Back to release layout", () => unfileCore(pid, core, collect));
     mk("🗑 Uninstall core", async () => {
-      if (!confirm("Remove the core " + core.coreId + "? Its Assets (ROMs and JSONs) stay on the card.")) return;
+      if (!(await askConfirm("Remove the core " + core.coreId + "?\n\nIts Assets (ROMs and JSONs) stay on the card.", "Remove core", true))) return;
       await uninstallCore(core.coreId, batchLog);
       closeCorePopup();
       refreshCvBtns();
@@ -5471,7 +5509,7 @@ window.addEventListener("DOMContentLoaded", () => {
       row.appendChild(cb); row.appendChild(sp);
       row.addEventListener("click", (e) => { if (e.target !== cb) showPreview(entry, row); });
       cb.addEventListener("change", async () => {
-        if (cb.checked && needsCore && !confirm("This display mode requires the core to be updated, are you sure you want to turn it on?")){ cb.checked = false; return; }
+        if (cb.checked && needsCore && !(await askConfirm("This display mode requires the core to be updated. Turn it on anyway?", "Turn on"))){ cb.checked = false; return; }
         if (cb.checked) active.add(id); else active.delete(id);
         await save();
         syncWarn();
@@ -5856,7 +5894,7 @@ window.addEventListener("DOMContentLoaded", () => {
   }
   function refreshCvBtns(){ document.querySelectorAll(".pilot-rowbtn[data-pid]").forEach(b => updateCvBtn(b.dataset.pid, b)); }
   async function cvAction(pid, b){
-    if (!SD){ alert("Pick the SD card in the sidebar first."); return; }
+    if (!SD){ askAlert("Pick the SD card in the sidebar first."); return; }
     const core = await resolveCore(pid);
     if (!core) return;
     if (await coreState(core.coreId)){ openCorePopup(pid, core); return; }
