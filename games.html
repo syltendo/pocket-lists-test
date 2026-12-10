@@ -4001,8 +4001,6 @@ window.addEventListener("DOMContentLoaded", () => {
   .pilot-side #pilot-librescan{width:auto;padding:8px 12px}
   .pilot-side .pilot-librow{display:flex;gap:8px}
   .pilot-side #pilot-reconnect{background:var(--accent);color:#141414;font-weight:700}
-  .pilot-filing-wrap{display:block}
-  .pilot-filing-wrap select{width:100%;padding:7px 8px;border-radius:7px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font:inherit;font-size:13px}
   .pilot-side .pstat{display:block;color:var(--muted);font-size:12px;line-height:1.5}
   body.lb2 #lb2-install{width:auto;height:auto;border-radius:8px;padding:7px 14px;font-size:13px;line-height:normal;display:flex;align-items:center;gap:7px;background:transparent;border:1px solid rgba(255,255,255,.35);box-shadow:none;color:var(--muted);cursor:pointer}
   body.lb2 #lb2-install:hover:not(:disabled){border-color:rgba(255,255,255,.7);color:var(--text)}
@@ -4153,7 +4151,7 @@ window.addEventListener("DOMContentLoaded", () => {
     else if (!ready()) plog("Pick the SD card and your ROM library in the sidebar (My SD card) first.");
     else {
       const main = (r.versions || [])[0] || { set: r.set, title: r.title };
-      plog("Ready: " + r.title + " — core " + (r.platforms || ["?"])[0] + ", ROM " + main.set + ".rom, " + (() => { const m = localStorage.getItem("padb_pilot_filing") || "auto"; return m === "genre" ? "genre folder \"" + (r.genre_top || r.genre || "Other") + "\"" : m === "release" ? "release layout" : "smart filing (genre folders if the core ships 7+ games)"; })() + ".");
+      plog("Ready: " + r.title + " — core " + (r.platforms || ["?"])[0] + ", ROM " + main.set + ".rom, smart filing (genre folders if the core ships 7+ games).");
       availabilityHint(r);
     }
     syncBtn();
@@ -4238,17 +4236,12 @@ window.addEventListener("DOMContentLoaded", () => {
     rescanB.title = "Re-scan the library folder (after adding files)";
     rescanB.disabled = true;
     const st = document.createElement("span"); st.className = "pstat"; st.id = "pilot-status"; st.textContent = "no card chosen";
-    const gl = document.createElement("label"); gl.className = "pilot-filing-wrap";
-    if (localStorage.getItem("padb_pilot_genre")) { localStorage.setItem("padb_pilot_filing", "genre"); localStorage.removeItem("padb_pilot_genre"); }
-    const gsel = document.createElement("select"); gsel.id = "pilot-filing";
-    gsel.innerHTML = '<option value="auto">Filing: Auto (smart)</option><option value="release">Filing: Release layout</option><option value="genre">Filing: Genre folders</option>';
-    gsel.value = localStorage.getItem("padb_pilot_filing") || "auto";
-    gsel.addEventListener("change", () => localStorage.setItem("padb_pilot_filing", gsel.value));
-    gl.append(gsel);
+    localStorage.removeItem("padb_pilot_filing");
+    localStorage.removeItem("padb_pilot_genre");
     const libRow = document.createElement("div");
     libRow.className = "pilot-librow";
     libRow.append(libB, rescanB);
-    b.append(sdB, libRow, recB, gl, st);
+    b.append(sdB, libRow, recB, st);
     const setStatus = () => { st.textContent = (SD ? "SD: " + SD.name : "no card") + " · " + (LIB ? "library: " + LIB.name + (LIBINDEX ? " (" + LIBINDEX.size.toLocaleString("en-US") + " files)" : "") : "no library"); };
     const activateSD = (h) => { SD = h; setStatus(); if (CUR) window.pilotOnShow(CUR); decorateRows(); refreshRowStates(); refreshCvBtns(); if (typeof window.scanCardWith === "function") window.scanCardWith(h).catch(() => {}); };
     const activateLIB = async (h) => { LIB = h; rescanB.disabled = false; await indexLibrary(); setStatus(); refreshRowStates(); if (CUR) window.pilotOnShow(CUR); };
@@ -4812,7 +4805,7 @@ window.addEventListener("DOMContentLoaded", () => {
     }
     if (!srcJson && !jsonless) L("Instance JSON \"" + jsonName + "\" not found in the core release.", "err");
     else if (srcJson) {
-      let mode = localStorage.getItem("padb_pilot_filing") || "auto";
+      let mode = "auto";
       if (mode === "auto") {
         const prefix = "Assets/" + pid + "/" + core.coreId + "/";
         let nGames = 0;
@@ -5127,7 +5120,7 @@ window.addEventListener("DOMContentLoaded", () => {
     catch (e) { if (prog) prog.done(); L("Download failed for " + core.coreId + ": " + e.message, "err"); return false; }
     // Classement intelligent, comme pour les jeux : si le core livre beaucoup
     // de jeux, ses JSONs partent dans les dossiers de genre (Auto : plus de 6).
-    const filing = localStorage.getItem("padb_pilot_filing") || "auto";
+    const filing = "auto";
     const genreDest = new Map();
     {
       const groups = new Map();
