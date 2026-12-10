@@ -1882,6 +1882,7 @@ function renderLbInfo(r){
   $("lb2-comm").innerHTML = commChipsHtml(r);
   const st = $("lb2-star"), inL = inAnyList(keyOf(r));
   st.hidden = false; st.dataset.key = keyOf(r); st.classList.toggle("on", inL); st.innerHTML = (inL ? "\u2605" : "\u2606") + " Lists";
+  if (window.pilotOnShow) window.pilotOnShow(r);
 }
 if (LB2) document.body.classList.add("lb2");
 document.addEventListener("DOMContentLoaded", () => {
@@ -3947,7 +3948,7 @@ fetch("https://syltendo.github.io/pocket-arcade/games.json", {cache: "no-cache"}
 });
 </script>
 <div id="tip" role="tooltip"></div>
-<div id="lightbox" hidden><button id="lb-prev" class="lb-nav" type="button" aria-label="Previous game">‹</button><div id="lb2-wrap"><button id="lb-close" type="button" aria-label="Close"><svg width="15" height="15" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2 2 L10 10 M10 2 L2 10"/></svg></button><div id="lb2-media"><img id="lb-img" alt=""><span id="lb-vidwrap" hidden><video id="lb-vid" muted loop playsinline preload="none"></video><span id="lb-crt"></span><span id="lb-noise" class="snapnoise" hidden></span></span><div id="lb-media" role="group" aria-label="Media" hidden></div></div><div id="lb2-info"><div id="lb-cap"></div><div id="lb2-subs"></div><div id="lb2-meta"></div><div id="lb2-notes"></div><div id="lb2-actions"><button id="lb2-star" class="favbtn" type="button" title="Add to a list" hidden>☆</button></div><div id="lb2-comm"></div></div></div><button id="lb-next" class="lb-nav" type="button" aria-label="Next game">›</button></div>
+<div id="lightbox" hidden><button id="lb-prev" class="lb-nav" type="button" aria-label="Previous game">‹</button><div id="lb2-wrap"><button id="lb-close" type="button" aria-label="Close"><svg width="15" height="15" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2 2 L10 10 M10 2 L2 10"/></svg></button><div id="lb2-media"><img id="lb-img" alt=""><span id="lb-vidwrap" hidden><video id="lb-vid" muted loop playsinline preload="none"></video><span id="lb-crt"></span><span id="lb-noise" class="snapnoise" hidden></span></span><div id="lb-media" role="group" aria-label="Media" hidden></div></div><div id="lb2-info"><div id="lb-cap"></div><div id="lb2-subs"></div><div id="lb2-meta"></div><div id="lb2-notes"></div><div id="lb2-actions"><button id="lb2-star" class="favbtn" type="button" title="Add to a list" hidden>☆</button><button id="lb2-install" type="button" title="Install this game on the SD card (TEST pilot)">⬇ Install</button><div id="lb2-pilotlog"></div></div><div id="lb2-comm"></div></div></div><button id="lb-next" class="lb-nav" type="button" aria-label="Next game">›</button></div>
 
 <style>
   #lb2-comm:empty{display:none}
@@ -3985,9 +3986,202 @@ function commChipsHtml(r){
 window.addEventListener("DOMContentLoaded", () => {
   const d = document.createElement("div");
   d.id = "testbanner";
-  d.innerHTML = 'TEST \u2014 Community list indicators, with the sample lists from the <a href="index.html">lists test page</a>. The real site is untouched.';
+  d.innerHTML = 'TEST \u2014 Community list indicators + <b>Install pilot</b>: pick your SD card and your ROM library here, then install games one by one from their lightbox. Sample lists from the <a href="index.html">lists test page</a>. The real site is untouched.';
   document.body.prepend(d);
 });
 </script>
+<style>
+  #testbanner button{margin-left:10px;background:#141414;color:#ffd83d;border:1px solid #141414;border-radius:6px;padding:2px 10px;font:inherit;font-weight:600;cursor:pointer}
+  #testbanner .pstat{margin-left:8px;font-weight:400}
+  body.lb2 #lb2-install{width:auto;height:auto;border-radius:8px;padding:7px 14px;font-size:13px;line-height:normal;display:flex;align-items:center;gap:7px;background:transparent;border:1px solid rgba(255,255,255,.35);box-shadow:none;color:var(--muted);cursor:pointer}
+  body.lb2 #lb2-install:hover:not(:disabled){border-color:rgba(255,255,255,.7);color:var(--text)}
+  body.lb2 #lb2-install:disabled{opacity:.45;cursor:default}
+  #lb2-pilotlog{width:100%;font:12px/1.6 ui-monospace,Menlo,Consolas,monospace;color:var(--muted);white-space:pre-wrap;word-break:break-word;max-height:130px;overflow-y:auto}
+  #lb2-pilotlog .ok{color:var(--green,#3fb68b)} #lb2-pilotlog .err{color:#ff6b6b}
+</style>
+<script>
+// ===== TEST — Pilote d'installation SD (Syl, 2026-12-09) : browse la librairie, installe un jeu a la fois depuis la lightbox =====
+(function(){
+  const LIB_API = "https://openfpga-library.github.io/analogue-pocket/api/v3/cores.json";
+  let SD = null, LIB = null, CUR = null, PLAT2CORE = null, busy = false;
+
+  function logEl(){ return document.getElementById("lb2-pilotlog"); }
+  function plog(msg, cls){
+    const el = logEl(); if (!el) return;
+    const d = document.createElement("div");
+    if (cls) d.className = cls;
+    d.textContent = msg;
+    el.appendChild(d);
+    el.scrollTop = el.scrollHeight;
+  }
+  function ready(){ return !!(SD && LIB); }
+  function syncBtn(){
+    const b = document.getElementById("lb2-install");
+    if (b) b.disabled = !ready() || !CUR || busy;
+  }
+  window.pilotOnShow = function(r){
+    CUR = r;
+    const el = logEl(); if (el) el.innerHTML = "";
+    if (!window.showDirectoryPicker) plog("This browser cannot write to folders — open this page in Chrome or Edge.");
+    else if (!ready()) plog("Pick the SD card and your ROM library in the yellow bar at the top first.");
+    else {
+      const main = (r.versions || [])[0] || { set: r.set, title: r.title };
+      plog("Ready: " + r.title + " — core " + (r.platforms || ["?"])[0] + ", ROM " + main.set + ".rom, genre folder \"" + (r.genre_top || r.genre || "Other") + "\".");
+    }
+    syncBtn();
+  };
+
+  // --- Barre jaune : boutons SD / bibliotheque ---
+  function wireBanner(){
+    const b = document.getElementById("testbanner");
+    if (!b) return void setTimeout(wireBanner, 120);
+    const mk = (id, label) => { const x = document.createElement("button"); x.type = "button"; x.id = id; x.textContent = label; return x; };
+    const sdB = mk("pilot-sd", "💾 SD card…"), libB = mk("pilot-lib", "🗂 ROM library…");
+    const st = document.createElement("span"); st.className = "pstat"; st.id = "pilot-status"; st.textContent = "no card chosen";
+    b.append(sdB, libB, st);
+    const setStatus = () => { st.textContent = (SD ? "SD: " + SD.name : "no card") + " · " + (LIB ? "library: " + LIB.name : "no library"); };
+    sdB.addEventListener("click", async () => {
+      try { SD = await window.showDirectoryPicker({ mode: "readwrite" }); setStatus(); if (CUR) window.pilotOnShow(CUR); } catch (e) {}
+    });
+    libB.addEventListener("click", async () => {
+      try { LIB = await window.showDirectoryPicker({ mode: "read" }); setStatus(); if (CUR) window.pilotOnShow(CUR); } catch (e) {}
+    });
+    if (!window.showDirectoryPicker){ sdB.disabled = true; libB.disabled = true; st.textContent = "Chrome or Edge required"; }
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", wireBanner); else wireBanner();
+
+  // --- File System Access helpers ---
+  async function getDir(root, parts, create){
+    let cur = root;
+    for (const part of parts){
+      try { cur = await cur.getDirectoryHandle(part, { create: !!create }); }
+      catch (e) { if (create) throw e; return null; }
+    }
+    return cur;
+  }
+  async function getFileH(dir, name){
+    if (!dir) return null;
+    try { return await dir.getFileHandle(name, { create: false }); } catch (e) { return null; }
+  }
+  async function writeFile(root, parts, data){
+    const dir = await getDir(root, parts.slice(0, -1), true);
+    const fh = await dir.getFileHandle(parts[parts.length - 1], { create: true });
+    const w = await fh.createWritable();
+    await w.write(data);
+    await w.close();
+  }
+  async function findFile(dir, filename, depth){
+    if (depth > 6) return null;
+    for await (const h of dir.values()){
+      if (h.kind === "file" && h.name.toLowerCase() === filename.toLowerCase()) return h;
+      if (h.kind === "directory"){ const hit = await findFile(h, filename, depth + 1); if (hit) return hit; }
+    }
+    return null;
+  }
+
+  // --- Minimal ZIP reader (stored + deflate) ---
+  async function unzip(buf){
+    const dv = new DataView(buf), u8 = new Uint8Array(buf);
+    let eocd = -1;
+    for (let i = buf.byteLength - 22; i >= 0; i--){ if (dv.getUint32(i, true) === 0x06054b50){ eocd = i; break; } }
+    if (eocd < 0) throw new Error("not a zip file");
+    const count = dv.getUint16(eocd + 10, true);
+    let off = dv.getUint32(eocd + 16, true);
+    const out = new Map();
+    for (let n = 0; n < count; n++){
+      if (dv.getUint32(off, true) !== 0x02014b50) break;
+      const method = dv.getUint16(off + 10, true), csize = dv.getUint32(off + 20, true);
+      const nlen = dv.getUint16(off + 28, true), elen = dv.getUint16(off + 30, true), clen = dv.getUint16(off + 32, true);
+      const lho = dv.getUint32(off + 42, true);
+      const name = new TextDecoder().decode(u8.slice(off + 46, off + 46 + nlen));
+      off += 46 + nlen + elen + clen;
+      if (name.endsWith("/")) continue;
+      const lnlen = dv.getUint16(lho + 26, true), lelen = dv.getUint16(lho + 28, true);
+      const comp = u8.slice(lho + 30 + lnlen + lelen, lho + 30 + lnlen + lelen + csize);
+      if (method === 0) out.set(name, comp);
+      else if (method === 8){
+        const stream = new Blob([comp]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+        out.set(name, new Uint8Array(await new Response(stream).arrayBuffer()));
+      }
+    }
+    return out;
+  }
+
+  async function loadPlat2Core(){
+    if (PLAT2CORE) return PLAT2CORE;
+    const cores = await (await fetch(LIB_API)).json();
+    const list = Array.isArray(cores) ? cores : (cores.data || []);
+    const map = {};
+    for (const c of list){
+      const rel = (c.releases || [])[0];
+      if (!rel || !rel.download_url) continue;
+      const pids = (((rel.core || {}).metadata || {}).platform_ids) || [];
+      for (const pid of pids) if (!map[pid]) map[pid] = { coreId: c.id, url: rel.download_url };
+    }
+    return (PLAT2CORE = map);
+  }
+
+  async function install(g){
+    const pid = (g.platforms || [])[0];
+    const main = (g.versions || [])[0] || { set: g.set, title: g.title };
+    const romName = main.set + ".rom";
+    const genre = g.genre_top || g.genre || "Other";
+    plog("— Installing " + g.title + " (" + pid + ") —");
+    const map = await loadPlat2Core();
+    const core = map[pid];
+    if (!core){ plog("No downloadable core in the openFPGA Library for platform " + pid + ".", "err"); return; }
+    plog("Fetching the core release (" + core.coreId + ")…");
+    let files;
+    try { files = await unzip(await (await fetch(core.url)).arrayBuffer()); }
+    catch (e) { plog("Could not download/unzip the core release: " + e.message, "err"); return; }
+    const coreDir = await getDir(SD, ["Cores", core.coreId], false);
+    if (coreDir && await getFileH(coreDir, "core.json")) plog("Core already on the card — left as is.");
+    else {
+      let n = 0;
+      for (const [path, data] of files){
+        if (path.startsWith("Cores/") || path.startsWith("Assets/" + pid + "/common/")) { await writeFile(SD, path.split("/"), data); n++; }
+      }
+      plog("Core installed (" + n + " files). Platforms/ and Presets/ untouched.", "ok");
+    }
+    const jsonName = main.title + ".json";
+    const srcJson = files.get("Assets/" + pid + "/" + core.coreId + "/" + jsonName)
+                 || files.get("Assets/" + pid + "/" + core.coreId + "/_alternatives/" + jsonName);
+    if (!srcJson) plog("Instance JSON \"" + jsonName + "\" not found in the core release.", "err");
+    else {
+      const parts = ["Assets", pid, genre, jsonName];
+      const ex = await getFileH(await getDir(SD, parts.slice(0, -1), false), jsonName);
+      if (ex && (await ex.getFile()).size === srcJson.length) plog("Instance JSON already in \"" + genre + "\" — left as is.");
+      else { await writeFile(SD, parts, srcJson); plog("Instance JSON → Assets/" + pid + "/" + genre + "/" + jsonName, "ok"); }
+    }
+    const commonDir = await getDir(SD, ["Assets", pid, "common"], true);
+    const destRom = await getFileH(commonDir, romName);
+    let romOk = false;
+    if (destRom){ plog("ROM already on the card (" + (await destRom.getFile()).size + " bytes) — not overwritten."); romOk = true; }
+    else {
+      plog("Looking for " + romName + " in your library…");
+      const found = await findFile(LIB, romName, 0);
+      if (!found) plog("ROM not found in your library (only ready .rom files in this pilot).", "err");
+      else {
+        const file = await found.getFile();
+        await writeFile(SD, ["Assets", pid, "common", romName], file);
+        const back = await getFileH(await getDir(SD, ["Assets", pid, "common"], false), romName);
+        const size = back ? (await back.getFile()).size : -1;
+        if (size === file.size) { plog("ROM copied and verified (" + size + " bytes).", "ok"); romOk = true; }
+        else plog("Copy verification failed: " + size + " vs " + file.size + " bytes.", "err");
+      }
+    }
+    if (srcJson && romOk) plog("✓ " + g.title + " installed and verified.", "ok");
+    else plog("Install incomplete for " + g.title + " — see above.", "err");
+  }
+
+  document.addEventListener("click", async (e) => {
+    if (e.target.id !== "lb2-install" || busy || !CUR) return;
+    busy = true; syncBtn();
+    try { await install(CUR); } catch (err) { plog("Unexpected error: " + (err && err.message || err), "err"); }
+    busy = false; syncBtn();
+  });
+})();
+</script>
+
 </body>
 </html>
