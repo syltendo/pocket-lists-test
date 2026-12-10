@@ -4222,12 +4222,17 @@ window.addEventListener("DOMContentLoaded", () => {
     if (coreDir && await getFileH(coreDir, "core.json")) L("Core already on the card — left as is.");
     else {
       const todo = [...files].filter(([path]) => path.startsWith("Cores/") || path.startsWith("Assets/" + pid + "/common/"));
+      const platPath = "Platforms/" + pid + ".json";
+      if (files.has(platPath)){
+        const pdir = await getDir(SD, ["Platforms"], false);
+        if (!(pdir && await getFileH(pdir, pid + ".json"))) todo.push([platPath, files.get(platPath)]);
+      }
       let n = 0;
       for (const [path, data] of todo){
         await writeFile(SD, path.split("/"), data); n++;
         if (prog) prog.update(n / todo.length, "Writing core files " + n + "/" + todo.length);
       }
-      L("Core installed (" + n + " files). Platforms/ and Presets/ untouched.", "ok");
+      L("Core installed (" + n + " files). Existing platform files and Presets/ untouched.", "ok");
     }
     const jsonName = main.title + ".json";
     const relKey = "Assets/" + pid + "/" + core.coreId + "/" + jsonName;
@@ -4531,16 +4536,28 @@ window.addEventListener("DOMContentLoaded", () => {
     }
     const todo = [...files].filter(([path]) => {
       if (path.startsWith("Presets/")) return false;
-      if (path.startsWith("Platforms/") && path.endsWith(".json")) return false;
       return path.startsWith("Cores/") || path.startsWith("Assets/") || path.startsWith("Platforms/_images/");
     });
+    // Fichiers plateforme : jamais ecrases (les noms personnalises de
+    // l'utilisateur restent intacts), mais un fichier absent est cree —
+    // sans lui, Pocket Sync et la Pocket n'ont aucune plateforme definie.
+    const platTodo = [];
+    let platKept = 0;
+    for (const [path, data] of files){
+      if (!(path.startsWith("Platforms/") && path.endsWith(".json") && !path.startsWith("Platforms/_images/"))) continue;
+      const parts = path.split("/");
+      const dir = await getDir(SD, parts.slice(0, -1), false);
+      if (dir && await getFileH(dir, parts[parts.length - 1])) platKept++;
+      else platTodo.push([path, data]);
+    }
     let n = 0;
-    for (const [path, data] of todo){
+    const all = [...todo, ...platTodo];
+    for (const [path, data] of all){
       await writeFile(SD, (genreDest.get(path) || path).split("/"), data); n++;
-      if (prog) prog.update(n / todo.length, "Writing files " + n + "/" + todo.length + " — " + core.coreId);
+      if (prog) prog.update(n / all.length, "Writing files " + n + "/" + all.length + " — " + core.coreId);
     }
     if (prog) prog.done();
-    L(core.coreId + " installed (" + n + " files; Platforms/*.json and Presets/ skipped).", "ok");
+    L(core.coreId + " installed (" + n + " files" + (platTodo.length ? "; " + platTodo.length + " platform file(s) added" : "") + (platKept ? "; " + platKept + " platform file(s) already on the card, kept" : "") + "; Presets/ skipped).", "ok");
     return true;
   }
   async function uninstallCore(coreId, logFn){
