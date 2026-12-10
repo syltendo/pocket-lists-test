@@ -4003,8 +4003,16 @@ window.addEventListener("DOMContentLoaded", () => {
   .pilot-rowbtn.on{border-color:#3fb68b;color:#3fb68b}
   .pilot-rowbtn:disabled,.pilot-optbtn:disabled{opacity:.45;cursor:default}
   .pilot-optbtn{margin-left:6px}
-  .pilot-menu{margin-top:6px;display:flex;flex-direction:column;gap:4px;align-items:stretch}
-  .pilot-menu button{background:var(--panel2);color:var(--text);border:1px solid var(--accent);border-radius:7px;padding:5px 10px;font-size:12.5px;cursor:pointer;text-align:left}
+  #pilot-popup{position:fixed;inset:0;z-index:120;display:flex;align-items:center;justify-content:center}
+  #pilot-popup .pp-back{position:absolute;inset:0;background:rgba(0,0,0,.55)}
+  #pilot-popup .pp-panel{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px 22px;max-width:420px;width:calc(100% - 40px);box-shadow:0 18px 50px rgba(0,0,0,.5)}
+  #pilot-popup h3{margin:0 0 14px;font-size:17px;padding-right:48px}
+  #pilot-popup .pp-actions{display:flex;flex-direction:column;gap:8px}
+  #pilot-popup .pp-actions button{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:9px 12px;font:inherit;font-size:14px;cursor:pointer;text-align:left}
+  #pilot-popup .pp-actions button:hover:not(:disabled){border-color:var(--accent)}
+  #pilot-popup .pp-actions button:disabled{opacity:.45;cursor:default}
+  #pilot-popup .pp-status{margin-top:12px;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;color:var(--muted);white-space:pre-wrap}
+  #pilot-popup .pp-close{position:absolute;top:10px;right:10px;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:rgba(127,127,127,.18);color:var(--text);cursor:pointer;font-size:15px}
   td.pilot-sel,td.pilot-act{width:1%;white-space:nowrap}
   .pilot-cb{width:16px;height:16px;accent-color:var(--accent);cursor:pointer}
   #pilot-bar{position:fixed;left:0;right:0;bottom:0;z-index:80;background:var(--panel);border-top:2px solid var(--accent);padding:10px 16px;box-shadow:0 -6px 24px rgba(0,0,0,.5)}
@@ -4575,33 +4583,60 @@ window.addEventListener("DOMContentLoaded", () => {
     L("Back to release layout: " + moved + " JSON(s) moved into " + coreId + "/.", moved ? "ok" : undefined);
     invalidateScan(pid);
   }
-  let openMenu = null;
-  function closeMenu(){ if (openMenu){ openMenu.remove(); openMenu = null; } }
-  document.addEventListener("click", (e) => { if (openMenu && !openMenu.contains(e.target) && !e.target.classList.contains("pilot-optbtn")) closeMenu(); });
-  function coreOptions(pid, coreId, anchorBtn){
-    if (openMenu && openMenu._anchor === anchorBtn){ closeMenu(); return; }
-    closeMenu();
-    const menu = document.createElement("div");
-    menu.className = "pilot-menu"; menu._anchor = anchorBtn;
-    const mk = (label, fn) => { const x = document.createElement("button"); x.type = "button"; x.textContent = label; x.addEventListener("click", async () => { closeMenu(); anchorBtn.disabled = true; showBar(); await fn(); anchorBtn.disabled = false; }); menu.appendChild(x); };
-    mk("📁 File by genre", () => fileCoreByGenre(pid, coreId, batchLog));
-    mk("↩ Back to release layout", () => unfileCore(pid, coreId, batchLog));
-    anchorBtn.parentElement.appendChild(menu);
-    openMenu = menu;
+  let corePopup = null;
+  function closeCorePopup(){ if (corePopup){ corePopup.remove(); corePopup = null; document.body.style.overflow = ""; } }
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeCorePopup(); });
+  function openCorePopup(pid, core){
+    closeCorePopup();
+    const wrap = document.createElement("div");
+    wrap.id = "pilot-popup";
+    wrap.innerHTML = '<div class="pp-back"></div><div class="pp-panel"><button type="button" class="pp-close" aria-label="Close">✕</button><h3></h3><div class="pp-actions"></div><div class="pp-status"></div></div>';
+    wrap.querySelector("h3").textContent = core.coreId;
+    const status = wrap.querySelector(".pp-status");
+    const collect = (msg, cls) => { batchLog(msg, cls); status.textContent = msg; };
+    const acts = wrap.querySelector(".pp-actions");
+    const mk = (label, fn) => { const x = document.createElement("button"); x.type = "button"; x.textContent = label; x.addEventListener("click", async () => { x.disabled = true; await fn(); x.disabled = false; }); acts.appendChild(x); };
+    mk("📁 File by genre", () => fileCoreByGenre(pid, core.coreId, collect));
+    mk("↩ Back to release layout", () => unfileCore(pid, core.coreId, collect));
+    mk("🗑 Uninstall core", async () => {
+      if (!confirm("Remove the core " + core.coreId + "? Its Assets (ROMs and JSONs) stay on the card.")) return;
+      await uninstallCore(core.coreId, batchLog);
+      closeCorePopup();
+      refreshCvBtns();
+    });
+    wrap.querySelector(".pp-close").addEventListener("click", closeCorePopup);
+    wrap.querySelector(".pp-back").addEventListener("click", closeCorePopup);
+    document.body.appendChild(wrap);
+    document.body.style.overflow = "hidden";
+    corePopup = wrap;
   }
   function mkOptBtn(pid, b){
     const ob = document.createElement("button");
     ob.type = "button"; ob.className = "pilot-optbtn"; ob.dataset.pid = pid; ob.textContent = "⚙ Options"; ob.disabled = true; ob.title = "Options for this core (installed cores only)";
-    ob.addEventListener("click", async (e) => { e.preventDefault(); e.stopPropagation(); const map = await loadPlat2Core(); const core = map[pid]; if (core) coreOptions(pid, core.coreId, ob); });
+    ob.addEventListener("click", async (e) => { e.preventDefault(); e.stopPropagation(); const map = await loadPlat2Core(); const core = map[pid]; if (core) openCorePopup(pid, core); });
     b._opt = ob;
     return ob;
+  }
+  let cvInstNext = -1; // prochain clic : installes d'abord
+  function sortCvByInstalled(th){
+    const tbody = document.querySelector("#cv-body tbody");
+    if (!tbody) return;
+    const installedFirst = cvInstNext === -1;
+    const state = (tr) => { const b = tr.querySelector(".pilot-rowbtn"); return b && b.classList.contains("on") ? 1 : 0; };
+    const rows = [...tbody.querySelectorAll("tr")];
+    rows.sort((a, b) => installedFirst ? state(b) - state(a) : state(a) - state(b));
+    for (const r of rows) tbody.appendChild(r);
+    th.innerHTML = "Installed <span class=\"arr\">" + (installedFirst ? "▼" : "▲") + "</span>";
+    cvInstNext = -cvInstNext;
   }
   function decorateCvRows(){
     const body = document.getElementById("cv-body");
     if (!body) return;
     const head = body.querySelector("thead tr");
     if (head && !head.querySelector(".pilot-act-th")){
-      const th = document.createElement("th"); th.className = "pilot-act-th"; head.appendChild(th);
+      const th = document.createElement("th"); th.className = "pilot-act-th sortable"; th.textContent = "Installed"; th.title = "Sort by installed state"; th.style.cursor = "pointer";
+      th.addEventListener("click", () => sortCvByInstalled(th));
+      head.appendChild(th);
     }
     for (const tr of body.querySelectorAll("tbody tr:not([data-pilot])")){
       tr.dataset.pilot = "1";
@@ -4634,7 +4669,7 @@ window.addEventListener("DOMContentLoaded", () => {
     if (!core){ b.textContent = "—"; b.disabled = true; b.title = "No downloadable core in the Library"; if (b._opt) b._opt.disabled = true; return; }
     if (!SD){ b.textContent = "⬇ Install core"; b.disabled = true; if (b._opt) b._opt.disabled = true; return; }
     const inst = await coreState(core.coreId);
-    b.textContent = inst ? "✓ Core installed — Remove" : "⬇ Install core";
+    b.textContent = inst ? "✓ Core installed" : "⬇ Install core";
     b.classList.toggle("on", inst);
     b.disabled = false;
     if (b._opt) b._opt.disabled = !inst;
@@ -4645,11 +4680,10 @@ window.addEventListener("DOMContentLoaded", () => {
     const map = await loadPlat2Core();
     const core = map[pid];
     if (!core) return;
+    if (await coreState(core.coreId)){ openCorePopup(pid, core); return; }
     b.disabled = true;
     showBar();
-    if (await coreState(core.coreId)){
-      if (confirm("Remove the core " + core.coreId + "? Its Assets (ROMs, JSONs) stay on the card.")) await uninstallCore(core.coreId, batchLog);
-    } else await installCore(pid, batchLog, barProg);
+    await installCore(pid, batchLog, barProg);
     updateCvBtn(pid, b);
     b.disabled = false;
   }
