@@ -5450,10 +5450,13 @@ window.addEventListener("DOMContentLoaded", () => {
     if (!inst){ wrap.remove(); return; }
     mk("📁 File by genre", () => fileCoreByGenre(pid, core, collect));
     mk("↩ Back to release layout", () => unfileCore(pid, core, collect));
+    mk("Required Files", async () => {
+      const pop = openPilotPopup("Required Files");
+      await buildRequiredList(pid, core, pop.body, pop.collect);
+    });
     try {
       await buildPlatSection(pid, core, wrap, collect);
       if (token !== coreOptsToken) return;
-      await buildRequiredSection(pid, core, wrap, collect);
       // Display Modes masque pour le moment (Syl, 2026-12-10) :
       // await buildDMSection(pid, core, wrap, collect);
     } catch (e) { status.textContent = "Could not load the core details: " + e.message; }
@@ -5506,10 +5509,8 @@ window.addEventListener("DOMContentLoaded", () => {
     out.sort((a, b) => a.name.localeCompare(b.name));
     return out;
   }
-  async function buildRequiredSection(dbPid, core, wrap, collect){
+  async function buildRequiredList(dbPid, core, body, collect){
     const pid = core.pid || dbPid;
-    const body = ppSection(wrap, "Required Files");
-    body.parentElement.classList.add("pp-sec-wide"); // pleine largeur tant que Display Modes est masque
     body.innerHTML = '<div class="pp-note">Checking the installed games…</div>';
     const files = await collectRequiredFiles(dbPid, core);
     body.innerHTML = "";
@@ -5762,27 +5763,12 @@ window.addEventListener("DOMContentLoaded", () => {
       openPlatImgPopup(dbPid, core);
     };
   }
-  async function openPlatImgPopup(dbPid, core){
-    const pid = core.pid || dbPid;
+  function openPilotPopup(title){
     const back = document.createElement("div"); back.className = "ask-back";
     const panel = document.createElement("div"); panel.className = "ask-panel pilot-imgpop";
     panel.setAttribute("role", "dialog");
-    const h = document.createElement("h3"); h.textContent = "Platform image";
+    const h = document.createElement("h3"); h.textContent = title;
     panel.appendChild(h);
-    const shared = sharedCoresFor(pid);
-    if (shared.length > 1){
-      const installed = [];
-      for (const id of shared) if (await coreState(id)) installed.push(id);
-      const others = installed.filter(id => id !== core.coreId);
-      if (others.length){
-        const n = document.createElement("div");
-        n.className = "pp-note pilot-shared-warn";
-        n.textContent = installed.length > 1
-          ? "⚠ This platform image is shared by the cores " + installed.join(" and ") + " — changing it will modify all of them."
-          : "⚠ This platform image is used by the installed core " + others[0] + " — changing it will modify that core too.";
-        panel.appendChild(n);
-      }
-    }
     const body = document.createElement("div");
     panel.appendChild(body);
     const status = document.createElement("div");
@@ -5802,6 +5788,25 @@ window.addEventListener("DOMContentLoaded", () => {
     back.addEventListener("click", e => { if (e.target === back) dismiss(); });
     close.addEventListener("click", dismiss);
     const collect = (msg, cls) => { batchLog(msg, cls); status.textContent = msg; };
+    return { panel, body, collect };
+  }
+  async function openPlatImgPopup(dbPid, core){
+    const pid = core.pid || dbPid;
+    const { panel, body, collect } = openPilotPopup("Platform image");
+    const shared = sharedCoresFor(pid);
+    if (shared.length > 1){
+      const installed = [];
+      for (const id of shared) if (await coreState(id)) installed.push(id);
+      const others = installed.filter(id => id !== core.coreId);
+      if (others.length){
+        const n = document.createElement("div");
+        n.className = "pp-note pilot-shared-warn";
+        n.textContent = installed.length > 1
+          ? "⚠ This platform image is shared by the cores " + installed.join(" and ") + " — changing it will modify all of them."
+          : "⚠ This platform image is used by the installed core " + others[0] + " — changing it will modify that core too.";
+        panel.insertBefore(n, body);
+      }
+    }
     await buildImageEditor(dbPid, core, body, collect, () => renderTopPlatImg(dbPid, core));
   }
   // Editeur d'image plateforme (popup) : apercu, galerie des images
