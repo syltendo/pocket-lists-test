@@ -5655,8 +5655,8 @@ window.addEventListener("DOMContentLoaded", () => {
     if (!box){ box = document.createElement("div"); box.id = "pilot-platimg-top"; }
     title.before(box);
     box.innerHTML = "";
-    box.classList.toggle("editable", !!SD);
-    box.title = SD ? "Change the platform image" : "";
+    box.classList.add("editable");
+    box.title = SD ? "Change the platform image" : "Pick the SD card to change the platform image";
     const pid = core.pid || dbPid;
     let shown = false;
     if (SD){
@@ -5670,13 +5670,14 @@ window.addEventListener("DOMContentLoaded", () => {
       im.src = cardImgSrc(dbPid, (typeof CORES !== "undefined" && CORES && CORES[dbPid]) || {});
       box.appendChild(im);
     }
-    if (SD){
-      const hint = document.createElement("div");
-      hint.className = "pilot-platimg-hint";
-      hint.textContent = "✎ Change image";
-      box.appendChild(hint);
-      box.onclick = () => openPlatImgPopup(dbPid, core);
-    } else box.onclick = null;
+    const hint = document.createElement("div");
+    hint.className = "pilot-platimg-hint";
+    hint.textContent = SD ? "✎ Change image" : "Pick the SD card to change the image";
+    box.appendChild(hint);
+    box.onclick = () => {
+      if (!SD){ const sdB = document.getElementById("pilot-sd"); if (sdB) sdB.click(); return; }
+      openPlatImgPopup(dbPid, core);
+    };
   }
   async function openPlatImgPopup(dbPid, core){
     const pid = core.pid || dbPid;
