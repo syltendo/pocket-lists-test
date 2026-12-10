@@ -828,6 +828,31 @@ function askModal(message, okLabel, cancelLabel, danger){
   });
 }
 const askConfirm = (message, okLabel, danger) => askModal(message, okLabel || "OK", "Cancel", danger);
+// Confirmation avec une option a cocher : resout {ok, checked} ou false.
+function askConfirmCheck(message, okLabel, danger, checkLabel){
+  return new Promise(resolve => {
+    const back = document.createElement("div"); back.className = "ask-back";
+    const panel = document.createElement("div"); panel.className = "ask-panel"; panel.setAttribute("role", "alertdialog");
+    const msg = document.createElement("div"); msg.className = "ask-msg"; msg.textContent = message;
+    const lab = document.createElement("label"); lab.className = "ask-check";
+    const cb = document.createElement("input"); cb.type = "checkbox";
+    lab.append(cb, document.createTextNode(" " + checkLabel));
+    const acts = document.createElement("div"); acts.className = "ask-actions";
+    const done = v => { document.removeEventListener("keydown", onKey, true); back.remove(); resolve(v); };
+    const onKey = e => { if (e.key === "Escape"){ e.preventDefault(); done(false); } };
+    const c = document.createElement("button"); c.type = "button"; c.className = "ask-cancel"; c.textContent = "Cancel";
+    c.addEventListener("click", () => done(false));
+    const ok = document.createElement("button"); ok.type = "button";
+    ok.className = "ask-ok" + (danger ? " danger" : ""); ok.textContent = okLabel || "OK";
+    ok.addEventListener("click", () => done({ ok: true, checked: cb.checked }));
+    acts.append(c, ok);
+    panel.append(msg, lab, acts); back.appendChild(panel);
+    back.addEventListener("click", e => { if (e.target === back) done(false); });
+    document.addEventListener("keydown", onKey, true);
+    document.body.appendChild(back);
+    c.focus();
+  });
+}
 const askAlert = message => askModal(message, "OK", null, false);
 const FLAGS = {Japan:"🇯🇵", USA:"🇺🇸", Europe:"🇪🇺", World:"🌍", Asia:"🌏", Korea:"🇰🇷", Brazil:"🇧🇷",
                Australia:"🇦🇺", Canada:"🇨🇦", China:"🇨🇳", Taiwan:"🇹🇼", "Hong Kong":"🇭🇰", Germany:"🇩🇪",
@@ -4078,6 +4103,11 @@ window.addEventListener("DOMContentLoaded", () => {
   .ask-panel.pilot-imgpop{max-width:720px;max-height:88vh;overflow-y:auto}
   .pilot-imgpop h3{margin:0 0 6px;font-size:17px}
   .pilot-imgpop .pp-status{margin:8px 0 0}
+  .ask-msg{font-size:15px;line-height:1.5;white-space:pre-line;margin-bottom:20px}
+  .ask-check{display:flex;gap:8px;align-items:flex-start;font-size:14px;line-height:1.45;margin:-8px 0 20px;cursor:pointer}
+  .ask-check input{margin-top:2px;flex:none}
+  .ask-actions .ask-ok{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+  .ask-actions .ask-ok.danger{background:#c0392b;border-color:#c0392b}
   .ask-actions .pilot-imgpop-done{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
   #pilot-coreopts .pp-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
   #pilot-coreopts .pp-actions button{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font:inherit;font-size:13.5px;cursor:pointer}
@@ -5186,16 +5216,56 @@ window.addEventListener("DOMContentLoaded", () => {
     else L(core.coreId + " installed (" + n + " files" + (platTodo.length ? "; " + platTodo.length + " platform file(s) added" : "") + (platKept ? "; " + platKept + " platform file(s) already on the card, kept" : "") + "; Presets/ skipped).", "ok");
     return true;
   }
-  async function uninstallCore(coreId, logFn){
+  async function uninstallCore(coreId, logFn, wipe){
     const L = logFn || plog;
     const coresDir = await getDir(SD, ["Cores"], false);
-    if (coresDir && await getDir(SD, ["Cores", coreId], false)){
-      await coresDir.removeEntry(coreId);
-      L(coreId + " removed. Its Assets (ROMs and JSONs) stay on the card — reinstalling the core restores its games.", "ok");
-      return true;
+    if (!(coresDir && await getDir(SD, ["Cores", coreId], false))){
+      L(coreId + " is not installed.", "err");
+      return false;
     }
-    L(coreId + " is not installed.", "err");
-    return false;
+    if (wipe){
+      // Efface aussi les JSONs du core et les ROMs de ses jeux :
+      // fichiers nommes par les data_slots des instance JSONs +
+      // <set>.rom des jeux de la plateforme dans la base.
+      const rpid = wipe.realPid;
+      const wanted = new Set();
+      if (typeof DATA !== "undefined" && DATA) for (const g of DATA){
+        if (ppid((g.platforms || [])[0] || "") !== wipe.dbPid) continue;
+        for (const v of (g.versions || [])) if (v.set) wanted.add((v.set + ".rom").toLowerCase());
+      }
+      let jsonCount = 0;
+      const coreAssets = await getDir(SD, ["Assets", rpid, coreId], false);
+      if (coreAssets){
+        const walk = async (dir, depth) => {
+          if (depth > 4) return;
+          for await (const h of dir.values()){
+            if (h.kind === "directory"){ await walk(h, depth + 1); continue; }
+            if (!h.name.toLowerCase().endsWith(".json")) continue;
+            jsonCount++;
+            try {
+              const j = JSON.parse(await (await h.getFile()).text());
+              for (const s of ((j.instance && j.instance.data_slots) || []))
+                if (s && s.filename) wanted.add(String(s.filename).split("/").pop().toLowerCase());
+            } catch (e) {}
+          }
+        };
+        await walk(coreAssets, 0);
+        const platDir = await getDir(SD, ["Assets", rpid], false);
+        if (platDir) await platDir.removeEntry(coreId, { recursive: true });
+      }
+      let romCount = 0;
+      const commonDir = await getDir(SD, ["Assets", rpid, "common"], false);
+      if (commonDir){
+        const names = [];
+        for await (const h of commonDir.values()) if (h.kind === "file" && wanted.has(h.name.toLowerCase())) names.push(h.name);
+        for (const n of names){ await commonDir.removeEntry(n); romCount++; }
+      }
+      invalidateScan(wipe.dbPid);
+      L("Deleted " + jsonCount + " instance JSON(s) and " + romCount + " ROM file(s) from Assets/" + rpid + "/.", "ok");
+    }
+    await coresDir.removeEntry(coreId, { recursive: true });
+    L(wipe ? coreId + " removed, with its games." : coreId + " removed. Its Assets (ROMs and JSONs) stay on the card — reinstalling the core restores its games.", "ok");
+    return true;
   }
   // --- Options par core installe : reclasser ses JSONs apres coup ---
   async function moveOnCard(fromParts, toParts){
@@ -5334,9 +5404,15 @@ window.addEventListener("DOMContentLoaded", () => {
         ub.type = "button"; ub.className = "pilot-corepill-uninstall"; ub.textContent = "Uninstall";
         ub.title = "Remove " + core.coreId + " from the SD card";
         ub.addEventListener("click", async () => {
-          if (!(await askConfirm("Remove the core " + core.coreId + "?\n\nIts Assets (ROMs and JSONs) stay on the card.", "Remove core", true))) return;
+          const shared = sharedCoresFor(core.pid || pid).filter(x => x !== core.coreId);
+          const ans = await askConfirmCheck(
+            "Remove the core " + core.coreId + "?" + (shared.length ? "\n\nIts platform is shared with " + shared.join(" and ") + " — the ROMs in common/ serve those cores too." : ""),
+            "Remove core", true,
+            "Also delete its game JSONs and ROMs (Assets/" + (core.pid || pid) + "/)");
+          if (!ans) return;
           ub.disabled = true;
-          await uninstallCore(core.coreId, batchLog);
+          showBar();
+          await uninstallCore(core.coreId, batchLog, ans.checked ? { dbPid: pid, realPid: core.pid || pid } : null);
           refreshCvBtns(); refreshRowStates();
           if (typeof renderCoreHead === "function") renderCoreHead();
         });
