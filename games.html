@@ -4057,6 +4057,10 @@ window.addEventListener("DOMContentLoaded", () => {
   .pilot-auth{font-size:12px;color:var(--muted);margin-top:2px;font-weight:normal}
   .pilot-auth a{color:var(--muted)}
   #pilot-coreopts{margin:6px 0 4px}
+  .pilot-corepill-btn{font:inherit;font-size:12.5px;font-weight:600;padding:4px 12px;border-radius:7px;border:1px solid var(--accent);background:var(--accent);color:#fff;cursor:pointer;margin-left:8px;vertical-align:3px;white-space:nowrap}
+  .pilot-corepill-btn:hover:not(:disabled){filter:brightness(1.08)}
+  .pilot-corepill-btn:disabled{opacity:.5;cursor:default}
+  .pilot-corepill-inst{display:inline-block;font-size:12.5px;font-weight:600;color:#3fb68b;margin-left:8px;vertical-align:3px;white-space:nowrap}
   #pilot-coreopts .pp-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
   #pilot-coreopts .pp-actions button{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font:inherit;font-size:13.5px;cursor:pointer}
   #pilot-coreopts .pp-actions button:hover:not(:disabled){border-color:var(--accent)}
@@ -5075,6 +5079,7 @@ window.addEventListener("DOMContentLoaded", () => {
     invalidateScan(pid);
     updateRowBtn(g, b);
     b.disabled = false;
+    if (typeof COREVIEW !== "undefined" && COREVIEW && COREVIEW.pid === pid) renderCoreOpts();
   }
   // --- Vue Cores : installer / retirer un core ---
   async function coreState(coreId){
@@ -5291,12 +5296,35 @@ window.addEventListener("DOMContentLoaded", () => {
     const token = ++coreOptsToken;
     let wrap = document.getElementById("pilot-coreopts");
     const pid = (typeof COREVIEW !== "undefined" && COREVIEW) ? COREVIEW.pid : null;
-    if (!pid || !SD){ if (wrap) wrap.remove(); return; }
+    if (!pid){ if (wrap) wrap.remove(); return; }
     const core = await resolveCore(pid);
     if (token !== coreOptsToken) return;
     if (!core){ if (wrap) wrap.remove(); return; }
-    const inst = await coreState(core.coreId);
+    const inst = SD ? await coreState(core.coreId) : false;
     if (token !== coreOptsToken) return;
+    // Badge CORE -> bouton d'installation / etat installe
+    const pill = document.querySelector("#listtitle .corepill");
+    if (pill){
+      if (inst){
+        const s = document.createElement("span");
+        s.className = "pilot-corepill-inst"; s.textContent = "✓ Core installed";
+        pill.replaceWith(s);
+      } else {
+        const b = document.createElement("button");
+        b.type = "button"; b.className = "pilot-corepill-btn"; b.textContent = "⬇ Install core";
+        b.title = SD ? "Install " + core.coreId + " on the SD card" : "Pick the SD card first";
+        b.addEventListener("click", async () => {
+          if (!SD){ const sdB = document.getElementById("pilot-sd"); if (sdB) sdB.click(); return; }
+          b.disabled = true;
+          showBar();
+          await installCore(pid, batchLog, barProg);
+          refreshCvBtns(); refreshRowStates();
+          if (typeof renderCoreHead === "function") renderCoreHead();
+        });
+        pill.replaceWith(b);
+      }
+    }
+    if (!SD){ if (wrap) wrap.remove(); return; }
     if (!wrap){
       wrap = document.createElement("div");
       wrap.id = "pilot-coreopts";
@@ -5309,15 +5337,7 @@ window.addEventListener("DOMContentLoaded", () => {
     const collect = (msg, cls) => { batchLog(msg, cls); status.textContent = msg; };
     const acts = wrap.querySelector(".pp-actions");
     const mk = (label2, fn) => { const x = document.createElement("button"); x.type = "button"; x.textContent = label2; x.addEventListener("click", async () => { x.disabled = true; await fn(); x.disabled = false; }); acts.appendChild(x); return x; };
-    if (!inst){
-      mk("⬇ Install core", async () => {
-        showBar();
-        await installCore(pid, batchLog, barProg);
-        refreshCvBtns(); refreshRowStates();
-        if (typeof renderCoreHead === "function") renderCoreHead();
-      });
-      return;
-    }
+    if (!inst){ wrap.remove(); return; }
     mk("📁 File by genre", () => fileCoreByGenre(pid, core, collect));
     mk("↩ Back to release layout", () => unfileCore(pid, core, collect));
     mk("🗑 Uninstall core", async () => {
