@@ -5348,7 +5348,9 @@ window.addEventListener("DOMContentLoaded", () => {
           else if (e.name.endsWith(".json")){
             try {
               const inst = (JSON.parse(await (await e.getFile()).text()) || {}).instance || {};
-              for (const s of (inst.data_slots || [])) if (s.filename && !gameFiles.has(s.filename.toLowerCase())) wanted.set(s.filename, true);
+              // Les .sav/.log sont ecrits par le core lui-meme
+              // (sauvegardes), pas des fichiers a fournir.
+              for (const s of (inst.data_slots || [])) if (s.filename && !gameFiles.has(s.filename.toLowerCase()) && !/\.(sav|log)$/i.test(s.filename)) wanted.set(s.filename, true);
             } catch (err) {}
           }
         }
