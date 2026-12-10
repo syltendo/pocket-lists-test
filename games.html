@@ -5960,12 +5960,14 @@ window.addEventListener("DOMContentLoaded", () => {
       try {
         const files = await unzip(await fetchZipBytes(core.url, null));
         const want = ("platforms/_images/" + pid + ".bin").toLowerCase();
-        const hit = files.find(f => f.name.replace(/\\/g, "/").toLowerCase() === want);
-        if (!hit || hit.data.length !== 171930){
+        let hit = null;
+        for (const [name, data] of files)
+          if (name.replace(/\\/g, "/").toLowerCase() === want) hit = data;
+        if (!hit || hit.length !== 171930){
           collect("The " + core.coreId + " release ships no platform image for " + pid + " — nothing to reset to.", "err");
           return;
         }
-        await writeFile(SD, ["Platforms", "_images", pid + ".bin"], hit.data);
+        await writeFile(SD, ["Platforms", "_images", pid + ".bin"], hit);
         await showBin();
         if (onChange) onChange();
         collect("✓ Platform image reset to the " + core.coreId + " original.", "ok");
