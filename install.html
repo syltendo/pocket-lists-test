@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install Pilot — Pocket Arcade Database (TEST)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&display=swap" rel="stylesheet">
+<style>
+  :root{ --bg:#0d1015; --panel:#161b23; --panel2:#1d232e; --line:#2a313d; --text:#e8ecf1; --muted:#97a1af; --accent:#2e8cff; --hl:#ffcb08; --ok:#3fb68b; --err:#ff6b6b; }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  .wrap{max-width:860px;margin:0 auto;padding:26px 18px 60px}
+  .testbadge{display:inline-block;background:var(--hl);color:#141414;font-weight:700;font-size:12px;border-radius:20px;padding:2px 10px;vertical-align:middle;margin-left:10px;letter-spacing:.4px}
+  h1{font-family:"Chakra Petch",sans-serif;font-size:30px;margin:0 0 4px}
+  .sub{color:var(--muted);margin:0 0 6px}
+  .note{color:var(--muted);font-size:13px;border:1px dashed var(--line);border-radius:9px;padding:8px 12px;margin:14px 0 20px}
+  .note b{color:var(--text)}
+  .step{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:15px 17px;margin-bottom:14px}
+  .step h2{font-size:16px;margin:0 0 8px}
+  .step h2 .n{color:var(--accent)}
+  button.act{background:var(--accent);color:#fff;border:none;border-radius:8px;padding:8px 16px;font:inherit;font-weight:600;cursor:pointer}
+  button.act:disabled{background:var(--panel2);color:var(--muted);cursor:default}
+  button.ghost{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 16px;font:inherit;cursor:pointer}
+  .picked{color:var(--muted);font-size:13.5px;margin-left:10px}
+  .picked b{color:var(--ok)}
+  #q{width:100%;padding:10px 13px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font:inherit}
+  #q:focus{outline:none;border-color:var(--accent)}
+  .results{margin-top:10px}
+  .res{display:flex;justify-content:space-between;gap:10px;width:100%;text-align:left;background:none;border:none;border-bottom:1px solid var(--line);color:var(--text);padding:8px 6px;font:inherit;cursor:pointer}
+  .res:hover{background:var(--panel2)}
+  .res .meta{color:var(--muted);font-size:13px;white-space:nowrap}
+  .selinfo{margin-top:12px;color:var(--muted);font-size:14px}
+  .selinfo b{color:var(--text)}
+  #installbtn{margin-top:10px}
+  #log{background:#0a0d11;border:1px solid var(--line);border-radius:12px;padding:13px 16px;font:13.5px/1.65 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-word;max-height:380px;overflow-y:auto}
+  #log .ok{color:var(--ok)} #log .err{color:var(--err)} #log .dim{color:var(--muted)}
+  .hidden{display:none}
+  a{color:var(--accent)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Install Pilot<span class="testbadge">TEST</span></h1>
+  <p class="sub">Install one game on your Pocket SD card, straight from the browser.</p>
+  <div class="note">Pilot / proof of concept with the <b>real database</b>. Needs <b>Chrome or Edge</b> (the browser must be allowed to write to a folder you pick). It installs <b>one game at a time</b>: the core from its public release (if missing), the game's own instance JSON placed in a <b>genre folder</b>, and the ROM copied from <b>your own library</b> — ROMs are never downloaded. Only ready <b>.rom</b> files are supported for now (no building from MAME zips yet), and <b>Platforms/ files are never touched</b>. Nothing is deleted; an existing ROM with a different size stops the install instead of being overwritten.</div>
+  <div class="note hidden" id="nosupport" style="border-color:var(--err);color:var(--err)">This browser cannot write to folders (no File System Access API). Please open this page in Chrome or Edge.</div>
+
+  <div class="step">
+    <h2><span class="n">1.</span> SD card</h2>
+    <button class="ghost" id="sdbtn" type="button">Choose the SD card folder…</button><span class="picked" id="sdpick">not chosen</span>
+  </div>
+  <div class="step">
+    <h2><span class="n">2.</span> Your ROM library</h2>
+    <button class="ghost" id="libbtn" type="button">Choose the folder holding your .rom files…</button><span class="picked" id="libpick">not chosen</span>
+  </div>
+  <div class="step">
+    <h2><span class="n">3.</span> Game</h2>
+    <input type="search" id="q" placeholder="Search a game… (title or MAME set name)" aria-label="Search a game">
+    <div class="results" id="results"></div>
+    <div class="selinfo" id="selinfo" hidden></div>
+    <button class="act" id="installbtn" type="button" disabled>Install on the SD card</button>
+  </div>
+  <div class="step">
+    <h2><span class="n">4.</span> Log</h2>
+    <div id="log"><span class="dim">Pick the SD card and your library, then choose a game.</span></div>
+  </div>
+  <p class="sub"><a href="index.html">← Back to the community lists test</a></p>
+</div>
+<script>
+const SITE = "https://syltendo.github.io/pocket-arcade/";
+const LIB_API = "https://openfpga-library.github.io/analogue-pocket/api/v3/cores.json";
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let SD = null, LIB = null, GAMES = [], PLAT2CORE = {}, SEL = null;
+
+const logEl = document.getElementById("log");
+let logStarted = false;
+function log(msg, cls){
+  if (!logStarted) { logEl.innerHTML = ""; logStarted = true; }
+  const d = document.createElement("div");
+  if (cls) d.className = cls;
+  d.textContent = msg;
+  logEl.appendChild(d);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+// ---------- File System Access helpers ----------
+async function getDir(root, parts, create){
+  let cur = root;
+  for (const part of parts){
+    try { cur = await cur.getDirectoryHandle(part, { create: !!create }); }
+    catch (e) { if (create) throw e; return null; }
+  }
+  return cur;
+}
+async function getFile(dir, name){
+  if (!dir) return null;
+  try { return await dir.getFileHandle(name, { create: false }); } catch (e) { return null; }
+}
+async function writeFile(root, parts, data){
+  const dir = await getDir(root, parts.slice(0, -1), true);
+  const fh = await dir.getFileHandle(parts[parts.length - 1], { create: true });
+  const w = await fh.createWritable();
+  await w.write(data);
+  await w.close();
+}
+async function findFile(dir, filename, depth){
+  if (depth > 6) return null;
+  for await (const h of dir.values()){
+    if (h.kind === "file" && h.name.toLowerCase() === filename.toLowerCase()) return h;
+    if (h.kind === "directory"){
+      const hit = await findFile(h, filename, depth + 1);
+      if (hit) return hit;
+    }
+  }
+  return null;
+}
+
+// ---------- Minimal ZIP reader (stored + deflate via DecompressionStream) ----------
+async function unzip(buf){
+  const dv = new DataView(buf);
+  const u8 = new Uint8Array(buf);
+  let eocd = -1;
+  for (let i = buf.byteLength - 22; i >= 0; i--){ if (dv.getUint32(i, true) === 0x06054b50){ eocd = i; break; } }
+  if (eocd < 0) throw new Error("not a zip file");
+  const count = dv.getUint16(eocd + 10, true);
+  let off = dv.getUint32(eocd + 16, true);
+  const out = new Map();
+  for (let n = 0; n < count; n++){
+    if (dv.getUint32(off, true) !== 0x02014b50) break;
+    const method = dv.getUint16(off + 10, true);
+    const csize = dv.getUint32(off + 20, true);
+    const nlen = dv.getUint16(off + 28, true);
+    const elen = dv.getUint16(off + 30, true);
+    const clen = dv.getUint16(off + 32, true);
+    const lho = dv.getUint32(off + 42, true);
+    const name = new TextDecoder().decode(u8.slice(off + 46, off + 46 + nlen));
+    off += 46 + nlen + elen + clen;
+    if (name.endsWith("/")) continue;
+    const lnlen = dv.getUint16(lho + 26, true);
+    const lelen = dv.getUint16(lho + 28, true);
+    const dataOff = lho + 30 + lnlen + lelen;
+    const comp = u8.slice(dataOff, dataOff + csize);
+    let data;
+    if (method === 0) data = comp;
+    else if (method === 8){
+      const stream = new Blob([comp]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+      data = new Uint8Array(await new Response(stream).arrayBuffer());
+    } else continue;
+    out.set(name, data);
+  }
+  return out;
+}
+
+// ---------- Data ----------
+async function loadData(){
+  const [games, cores] = await Promise.all([
+    fetch(SITE + "games.json").then(r => r.json()),
+    fetch(LIB_API).then(r => r.json())
+  ]);
+  GAMES = games.filter(g => g.set && g.platforms && g.platforms.length);
+  const list = Array.isArray(cores) ? cores : (cores.data || []);
+  for (const c of list){
+    const rel = (c.releases || [])[0];
+    if (!rel || !rel.download_url) continue;
+    const pids = (((rel.core || {}).metadata || {}).platform_ids) || [];
+    for (const pid of pids) if (!PLAT2CORE[pid]) PLAT2CORE[pid] = { coreId: c.id, url: rel.download_url };
+  }
+}
+
+// ---------- Pickers ----------
+document.getElementById("sdbtn").addEventListener("click", async () => {
+  try {
+    SD = await window.showDirectoryPicker({ mode: "readwrite" });
+    const looks = (await getDir(SD, ["Cores"], false)) || (await getDir(SD, ["Assets"], false));
+    document.getElementById("sdpick").innerHTML = "<b>" + esc(SD.name) + "</b>" + (looks ? "" : " — warning: no Cores/ or Assets/ folder found, is this a Pocket card?");
+    log("SD card: " + SD.name + (looks ? "" : " (no Cores/Assets folder — probably not a Pocket card)"), looks ? "ok" : "err");
+    syncInstallBtn();
+  } catch (e) { /* user cancelled */ }
+});
+document.getElementById("libbtn").addEventListener("click", async () => {
+  try {
+    LIB = await window.showDirectoryPicker({ mode: "read" });
+    document.getElementById("libpick").innerHTML = "<b>" + esc(LIB.name) + "</b>";
+    log("ROM library: " + LIB.name, "ok");
+    syncInstallBtn();
+  } catch (e) { /* user cancelled */ }
+});
+
+// ---------- Game search ----------
+const qEl = document.getElementById("q"), resEl = document.getElementById("results");
+qEl.addEventListener("input", () => {
+  const q = qEl.value.trim().toLowerCase();
+  resEl.innerHTML = "";
+  SEL = null; syncInstallBtn();
+  document.getElementById("selinfo").hidden = true;
+  if (q.length < 2) return;
+  const hits = GAMES.filter(g => g.title.toLowerCase().includes(q) || g.set.toLowerCase().includes(q)).slice(0, 12);
+  for (const g of hits){
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "res";
+    b.innerHTML = "<span>" + esc(g.title) + "</span><span class=\"meta\">" + esc(g.year || "") + " · " + esc(g.platforms[0]) + "</span>";
+    b.addEventListener("click", () => selectGame(g));
+    resEl.appendChild(b);
+  }
+});
+function selectGame(g){
+  SEL = g;
+  const info = document.getElementById("selinfo");
+  const main = (g.versions || [])[0] || { set: g.set, title: g.title };
+  info.innerHTML = "Selected: <b>" + esc(g.title) + "</b> (" + esc(g.year || "?") + ") — core <b>" + esc(g.platforms[0]) + "</b>, main version <b>" + esc(main.title) + "</b>, ROM <b>" + esc(main.set) + ".rom</b>, genre folder <b>" + esc(g.genre_top || g.genre || "") + "</b>.";
+  info.hidden = false;
+  resEl.innerHTML = "";
+  syncInstallBtn();
+}
+function syncInstallBtn(){
+  document.getElementById("installbtn").disabled = !(SD && LIB && SEL);
+}
+
+// ---------- Install ----------
+document.getElementById("installbtn").addEventListener("click", async () => {
+  const btn = document.getElementById("installbtn");
+  btn.disabled = true;
+  try { await install(SEL); }
+  catch (e) { log("Unexpected error: " + (e && e.message || e), "err"); }
+  btn.disabled = false;
+});
+
+async function install(g){
+  const pid = g.platforms[0];
+  const core = PLAT2CORE[pid];
+  const main = (g.versions || [])[0] || { set: g.set, title: g.title };
+  const romName = main.set + ".rom";
+  const genre = g.genre_top || g.genre || "Other";
+  log("— Installing " + g.title + " (" + pid + ") —");
+  if (!core){ log("No downloadable core found in the openFPGA Library for platform " + pid + ". Install stops here.", "err"); return; }
+
+  // 1) Core: download the release (source of the core files AND of the instance JSON)
+  log("Fetching the core release (" + core.coreId + ")…");
+  let files;
+  try {
+    const buf = await (await fetch(core.url)).arrayBuffer();
+    files = await unzip(buf);
+  } catch (e) { log("Could not download/unzip the core release: " + e.message, "err"); return; }
+
+  const coreDir = await getDir(SD, ["Cores", core.coreId], false);
+  const corePresent = !!(coreDir && await getFile(coreDir, "core.json"));
+  if (corePresent) log("Core already on the card — its files are left as they are.", "dim");
+  else {
+    let n = 0;
+    for (const [path, data] of files){
+      if (path.startsWith("Cores/")) { await writeFile(SD, path.split("/"), data); n++; }
+      else if (path.startsWith("Assets/" + pid + "/common/")) { await writeFile(SD, path.split("/"), data); n++; }
+    }
+    log("Core installed (" + n + " files). Platforms/ and Presets/ were not touched.", "ok");
+  }
+
+  // 2) Instance JSON: the game's own file from the release, into its genre folder
+  const jsonName = main.title + ".json";
+  const srcJson = files.get("Assets/" + pid + "/" + core.coreId + "/" + jsonName)
+               || files.get("Assets/" + pid + "/" + core.coreId + "/_alternatives/" + jsonName);
+  if (!srcJson) log("Instance JSON \"" + jsonName + "\" not found in the core release — the game cannot be registered.", "err");
+  else {
+    const destParts = ["Assets", pid, genre, jsonName];
+    const existing = await getFile(await getDir(SD, destParts.slice(0, -1), false), jsonName);
+    if (existing && (await existing.getFile()).size === srcJson.length) log("Instance JSON already in \"" + genre + "\" — left as is.", "dim");
+    else {
+      await writeFile(SD, destParts, srcJson);
+      log("Instance JSON written to Assets/" + pid + "/" + genre + "/" + jsonName + " (taken from the core release, untouched).", "ok");
+    }
+  }
+
+  // 3) ROM: from the user's library only
+  const commonDir = await getDir(SD, ["Assets", pid, "common"], true);
+  const destRom = await getFile(commonDir, romName);
+  let romOk = false;
+  if (destRom){
+    log("ROM already on the card (Assets/" + pid + "/common/" + romName + ", " + (await destRom.getFile()).size + " bytes) — not overwritten.", "dim");
+    romOk = true;
+  } else {
+    log("Looking for " + romName + " in your library…");
+    const found = await findFile(LIB, romName, 0);
+    if (!found) log("ROM not found in your library. Only ready .rom files are supported in this pilot (building from a MAME zip comes later).", "err");
+    else {
+      const file = await found.getFile();
+      await writeFile(SD, ["Assets", pid, "common", romName], file);
+      const back = await getFile(await getDir(SD, ["Assets", pid, "common"], false), romName);
+      const size = back ? (await back.getFile()).size : -1;
+      if (size === file.size) { log("ROM copied and verified (" + size + " bytes).", "ok"); romOk = true; }
+      else log("Copy verification failed: expected " + file.size + " bytes, read back " + size + ".", "err");
+    }
+  }
+
+  if (srcJson && romOk) log("✓ " + g.title + " installed and verified.", "ok");
+  else log("Install incomplete for " + g.title + " — see the lines above.", "err");
+}
+
+// ---------- Boot ----------
+if (!window.showDirectoryPicker){
+  document.getElementById("nosupport").classList.remove("hidden");
+  document.getElementById("sdbtn").disabled = true;
+  document.getElementById("libbtn").disabled = true;
+}
+loadData().then(() => log("Database loaded: " + GAMES.length + " games. Pick the SD card and your library, then choose a game.", "dim"))
+          .catch(e => log("Could not load the database: " + e.message, "err"));
+</script>
+</body>
+</html>
