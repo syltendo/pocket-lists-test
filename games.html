@@ -5269,6 +5269,21 @@ window.addEventListener("DOMContentLoaded", () => {
     else L(core.coreId + " installed (" + n + " files" + (platTodo.length ? "; " + platTodo.length + " platform file(s) added" : "") + (platKept ? "; " + platKept + " platform file(s) already on the card, kept" : "") + "; Presets/ skipped).", "ok");
     return true;
   }
+  // Suppression recursive manuelle : removeEntry({recursive:true})
+  // renvoie NotFoundError sur certaines cartes (Syl, 2026-12-10,
+  // cores bazset) alors que le dossier existe.
+  async function removeTree(parent, name){
+    const dir = await getDir(parent, [name], false);
+    if (!dir) return;
+    const names = [];
+    for await (const h of dir.values()) names.push([h.name, h.kind]);
+    for (const [n, kind] of names){
+      if (kind === "directory") await removeTree(dir, n);
+      else { try { await dir.removeEntry(n); } catch (e) { if (e.name !== "NotFoundError") throw e; } }
+    }
+    try { await parent.removeEntry(name); }
+    catch (e) { if (e.name !== "NotFoundError") throw e; }
+  }
   async function uninstallCore(coreId, logFn, wipe){
     const L = logFn || plog;
     const coresDir = await getDir(SD, ["Cores"], false);
@@ -5304,8 +5319,7 @@ window.addEventListener("DOMContentLoaded", () => {
         };
         await walk(coreAssets, 0);
         const platDir = await getDir(SD, ["Assets", rpid], false);
-        if (platDir && await getDir(SD, ["Assets", rpid, coreId], false))
-          await platDir.removeEntry(coreId, { recursive: true });
+        if (platDir) await removeTree(platDir, coreId);
       }
       let romCount = 0;
       const commonDir = await getDir(SD, ["Assets", rpid, "common"], false);
@@ -5317,7 +5331,7 @@ window.addEventListener("DOMContentLoaded", () => {
       invalidateScan(wipe.dbPid);
       L("Deleted " + jsonCount + " instance JSON(s) and " + romCount + " ROM file(s) from Assets/" + rpid + "/.", "ok");
     }
-    await coresDir.removeEntry(coreId, { recursive: true });
+    await removeTree(coresDir, coreId);
     L(wipe ? coreId + " removed, with its games." : coreId + " removed. Its Assets (ROMs and JSONs) stay on the card — reinstalling the core restores its games.", "ok");
     return true;
   }
