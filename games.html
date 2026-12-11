@@ -4069,7 +4069,7 @@ window.addEventListener("DOMContentLoaded", () => {
   .pilot-side button svg{width:15px;height:15px;vertical-align:-2.5px;margin-right:6px}
   .pilot-side button:disabled{border-color:var(--line);color:var(--muted);cursor:default}
   .pilot-side #pilot-lib{flex:1}
-  .pilot-side #pilot-librescan{width:auto;padding:5px 12px}
+  .pilot-side #pilot-librescan,.pilot-side #pilot-libforget{width:auto;padding:5px 12px}
   .pilot-side .pilot-librow{display:flex;gap:8px}
   .pilot-side #pilot-reconnect{background:var(--accent);color:#141414;font-weight:700}
   body.lb2 #lb2-install{width:auto;height:auto;border-radius:8px;padding:7px 14px;font-size:13px;line-height:normal;display:flex;align-items:center;gap:7px;background:transparent;border:1px solid rgba(255,255,255,.35);box-shadow:none;color:var(--muted);cursor:pointer}
@@ -4334,16 +4334,18 @@ window.addEventListener("DOMContentLoaded", () => {
     b.className = "pilot-side";
     scanBtn.after(b);
     const mk = (id, label) => { const x = document.createElement("button"); x.type = "button"; x.id = id; x.textContent = label; return x; };
-    const sdB = mk("pilot-sd", "SD card…"), libB = mk("pilot-lib", "ROM library…"), rescanB = mk("pilot-librescan", "↻"), recB = mk("pilot-reconnect", "↻ Reconnect");
+    const sdB = mk("pilot-sd", "SD card…"), libB = mk("pilot-lib", "ROM library…"), rescanB = mk("pilot-librescan", "↻"), libForgetB = mk("pilot-libforget", "✕"), recB = mk("pilot-reconnect", "↻ Reconnect");
     recB.style.display = "none";
     recB.title = "Reconnect the folders from last time (no folder picker)";
     rescanB.title = "Re-scan the library folder (after adding files)";
     rescanB.disabled = true;
+    libForgetB.title = "Forget the ROM library folder";
+    libForgetB.style.display = "none";
     localStorage.removeItem("padb_pilot_filing");
     localStorage.removeItem("padb_pilot_genre");
     const libRow = document.createElement("div");
     libRow.className = "pilot-librow";
-    libRow.append(libB, rescanB);
+    libRow.append(libB, rescanB, libForgetB);
     b.append(sdB, libRow, recB);
     // Le statut vit dans les boutons eux-memes (Syl, 2026-12-10) :
     // "SD Test \u2713" une fois le dossier choisi.
@@ -4356,6 +4358,7 @@ window.addEventListener("DOMContentLoaded", () => {
       sdB.title = SD ? "SD card: " + SD.name + " — click to pick another folder" : "Pick the SD card folder";
       libB.innerHTML = ICO_LIB + esc(LIB ? LIB.name + " ✓" : "ROM library…");
       libB.classList.toggle("mounted", !!LIB);
+      libForgetB.style.display = LIB ? "" : "none";
       libB.title = LIB ? "ROM library: " + LIB.name + (LIBINDEX ? " (" + LIBINDEX.size.toLocaleString("en-US") + " files)" : "") + " — click to pick another folder" : "Pick your ROM library folder";
     };
     setStatus();
@@ -4423,6 +4426,17 @@ window.addEventListener("DOMContentLoaded", () => {
       }
       syncReconnect();
     })();
+    libForgetB.addEventListener("click", async () => {
+      LIB = null;
+      LIBINDEX = null;
+      delete pending.lib;
+      syncReconnect();
+      rescanB.disabled = true;
+      setStatus();
+      refreshRowStates();
+      if (CUR) window.pilotOnShow(CUR);
+      await deleteHandle("lib");
+    });
     rescanB.addEventListener("click", async () => {
       if (!LIB) return;
       rescanB.disabled = true;
