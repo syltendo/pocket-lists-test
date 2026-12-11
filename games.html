@@ -4102,7 +4102,7 @@ window.addEventListener("DOMContentLoaded", () => {
   #pilot-coreopts{margin:6px 0 4px}
   .pilot-corepill-btn{font:inherit;font-size:12.5px;font-weight:600;padding:4px 12px;border-radius:7px;border:1px solid var(--accent);background:var(--accent);color:#fff;cursor:pointer;margin-left:8px;vertical-align:3px;white-space:nowrap}
   .pilot-updatebtn{background:var(--hl);border-color:var(--hl);color:var(--hl-text)}
-  .pilot-cvupdate{background:var(--hl);border-color:var(--hl);color:var(--hl-text);font-weight:600}
+  .pilot-cvupdate{font-size:12.5px;font-weight:600;padding:4px 12px;border-radius:7px;background:var(--hl);border:1px solid var(--hl);color:var(--hl-text);white-space:nowrap}
   .pilot-corepill-btn:hover:not(:disabled){filter:brightness(1.08)}
   .pilot-corepill-btn:disabled{opacity:.5;cursor:default}
   .pilot-corepill-inst{display:inline-block;font-size:12.5px;font-weight:600;color:#3fb68b;margin-left:8px;vertical-align:3px;white-space:nowrap}
@@ -6503,6 +6503,7 @@ window.addEventListener("DOMContentLoaded", () => {
       if (lab) lab.style.display = "";
       if (b._ub){ b._ub.style.display = ""; b._ub.title = "Remove " + core.coreId + " from the SD card"; }
       const cinst = (typeof coreInstall === "function") ? coreInstall(pid) : null;
+      if (lab && cinst && cinst.upd) lab.style.display = "none";
       if (b._up){
         const m = (typeof CORES !== "undefined" && CORES[pid]) || {};
         b._up.style.display = (cinst && cinst.upd) ? "" : "none";
