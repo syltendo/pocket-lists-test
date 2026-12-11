@@ -4108,7 +4108,7 @@ window.addEventListener("DOMContentLoaded", () => {
   .pilot-histbtn:disabled{opacity:.5;cursor:default}
   .pilot-corepill-uninstall:disabled{opacity:.5;cursor:default}
   #pilot-plattop{display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap;margin:2px 0 10px}
-  .pilot-platinfo{font-size:13.5px;line-height:1.9;color:var(--text);padding-top:2px;flex:1;min-width:280px;display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));column-gap:28px;align-content:start}
+  .pilot-platinfo{font-size:13px;line-height:1.65;color:var(--text)}
   .pilot-platinfo .pp-ik{color:var(--muted);display:inline-block;min-width:104px}
   .pilot-platinfo button{margin-top:8px;justify-self:start}
   .pp-form-2col{grid-template-columns:repeat(2,1fr)}
@@ -5630,6 +5630,7 @@ window.addEventListener("DOMContentLoaded", () => {
     const mk = (label2, fn) => { const x = document.createElement("button"); x.type = "button"; x.textContent = label2; x.addEventListener("click", async () => { x.disabled = true; await fn(); x.disabled = false; }); acts.appendChild(x); return x; };
     if (!inst){ wrap.remove(); return; }
     mk("Organize games", () => openOrganizePopup(pid, core));
+    mk("✎ Edit platform info", () => openPlatInfoPopup(pid, core));
     mk("Required Files", async () => {
       const pop = openPilotPopup("Required Files");
       await buildRequiredList(pid, core, pop.body, pop.collect);
@@ -5957,10 +5958,6 @@ window.addEventListener("DOMContentLoaded", () => {
         .filter(([, v]) => v !== undefined && v !== null && v !== "");
       info.innerHTML = rows.map(([k, v]) => '<div><span class="pp-ik">' + k + '</span> ' + esc(String(v)) + "</div>").join("")
         || '<div class="pp-note">No platform info on the card yet.</div>';
-      const eb = document.createElement("button");
-      eb.type = "button"; eb.className = "pilot-rowbtn"; eb.textContent = "✎ Edit info";
-      eb.addEventListener("click", () => openPlatInfoPopup(dbPid, core));
-      info.appendChild(eb);
       wrapTop.appendChild(info);
     }
   }
