@@ -5238,8 +5238,13 @@ window.addEventListener("DOMContentLoaded", () => {
     // leurs fichiers plateforme).
     const ownCore = [...files.keys()].some(p => p.startsWith("Cores/" + core.coreId + "/"));
     const realPid = core.pid || pid;
+    // Pas les instance JSONs des jeux (Syl, 2026-12-10) : installer un
+    // core ne doit pas faire croire que tous ses jeux sont jouables.
+    // Chaque jeu installe apporte son propre JSON ; seuls les assets
+    // communs (common/) du zip sont ecrits.
+    const isGameJson = path => path.startsWith("Assets/") && path.endsWith(".json") && !path.includes("/common/");
     const todo = already ? [] : [...files].filter(([path]) => {
-      if (path.startsWith("Presets/")) return false;
+      if (path.startsWith("Presets/") || isGameJson(path)) return false;
       if (!ownCore) return path.startsWith("Cores/") || path.startsWith("Assets/") || path.startsWith("Platforms/_images/");
       return path.startsWith("Cores/" + core.coreId + "/") ||
              path.startsWith("Assets/" + realPid + "/") ||
