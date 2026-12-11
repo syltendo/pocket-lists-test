@@ -1163,7 +1163,7 @@ function renderCoreHead(){
   if (m.r && m.r !== m.u) meta.push("First released " + fmtDate(m.r));
   const histHtml = (m.hist && m.hist.length) ? `<a href="#" id="cv-histlink">Release history (${m.hist.length})</a><span id="cv-hist" hidden>${m.hist.map(h => `<br>${fmtDate(h.d)} — ${esc(h.v)}`).join("")}</span>` : "";
   const cinst = coreInstall(COREVIEW.pid);
-  if (cinst && cinst.installed) { meta.push("Installed on your card"); if (cinst.upd) meta.push("Update available"); }
+  if (cinst && cinst.installed) { meta.push("Installed on your card" + (cinst.iv ? " (version " + cinst.iv.replace(/^v/, "") + ")" : "")); if (cinst.upd) meta.push("Update available" + (m.v ? " (" + m.v.replace(/^v/, "") + ")" : "")); }
   if (meta.length) parts.push(`<span class="coremeta">${meta.join(" · ")}${histHtml ? " · " + histHtml : ""}</span>`);
   else if (histHtml) parts.push(histHtml);
   const desc = $("listdesc");
@@ -2824,7 +2824,8 @@ function coreInstall(pid){
   const inst = m.cs.filter(c => Object.prototype.hasOwnProperty.call(cc, c.i.toLowerCase()));
   if (!inst.length) return { installed: false };
   const upd = inst.some(c => { const iv = cc[c.i.toLowerCase()]; return !!iv && !!c.v && iv !== c.v; });
-  return { installed: true, upd };
+  const ivs = inst.map(c => cc[c.i.toLowerCase()]).filter(Boolean);
+  return { installed: true, upd, iv: ivs[0] || "" };
 }
 function instBadges(pid){
   const s = coreInstall(pid);
@@ -5226,6 +5227,18 @@ window.addEventListener("DOMContentLoaded", () => {
     const bm = baseGenreMap(gmap), ba = baseGenreMap(all);
     return (name) => { const base = name.replace(/\.json$/, "").split(" (")[0]; return gmap[name] || all[name] || bm[base] || ba[base]; };
   }
+  // Le scan garde les versions installees dans CARD.cores : le pilote
+  // le met a jour apres chaque install/downgrade/uninstall, sinon la
+  // page du core affiche une version perimee (Syl, 2026-12-10).
+  function noteCoreVersion(coreId, ver){
+    try {
+      if (typeof CARD === "undefined" || !CARD) return;
+      CARD.cores = CARD.cores || {};
+      if (ver === null) delete CARD.cores[coreId.toLowerCase()];
+      else CARD.cores[coreId.toLowerCase()] = ver;
+      localStorage.setItem("padb_card", JSON.stringify(CARD));
+    } catch (e) {}
+  }
   async function installCore(pid, logFn, prog){
     const L = logFn || plog;
     const core = await resolveCore(pid);
@@ -5272,7 +5285,8 @@ window.addEventListener("DOMContentLoaded", () => {
     }
     if (prog) prog.done();
     if (already) L(core.coreId + " is already installed" + (platTodo.length ? " — missing platform file added." : "."), "ok");
-    else L(core.coreId + " installed (" + n + " files" + (platTodo.length ? "; " + platTodo.length + " platform file(s) added" : "") + (platKept ? "; " + platKept + " platform file(s) already on the card, kept" : "") + "; Presets/ skipped).", "ok");
+    if (!already) noteCoreVersion(core.coreId, (core.releases && core.releases[0] && core.releases[0].v) || "");
+    if (already) {} else L(core.coreId + " installed (" + n + " files" + (platTodo.length ? "; " + platTodo.length + " platform file(s) added" : "") + (platKept ? "; " + platKept + " platform file(s) already on the card, kept" : "") + "; Presets/ skipped).", "ok");
     return true;
   }
   // Suppression recursive manuelle : removeEntry({recursive:true})
@@ -5338,6 +5352,7 @@ window.addEventListener("DOMContentLoaded", () => {
       L("Deleted " + jsonCount + " instance JSON(s) and " + romCount + " ROM file(s) from Assets/" + rpid + "/.", "ok");
     }
     await removeTree(coresDir, coreId);
+    noteCoreVersion(coreId, null);
     L(wipe ? coreId + " removed, with its games." : coreId + " removed. Its Assets (ROMs and JSONs) stay on the card — reinstalling the core restores its games.", "ok");
     return true;
   }
@@ -5562,6 +5577,7 @@ window.addEventListener("DOMContentLoaded", () => {
       barProg.update(n / todo.length, "Writing files " + n + "/" + todo.length + " — " + core.coreId);
     }
     barProg.done();
+    noteCoreVersion(core.coreId, version);
     batchLog("✓ " + core.coreId + " " + version + " installed (" + n + " files).", "ok");
     refreshCvBtns(); refreshRowStates();
     if (typeof renderCoreHead === "function") renderCoreHead();
