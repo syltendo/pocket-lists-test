@@ -4103,6 +4103,9 @@ window.addEventListener("DOMContentLoaded", () => {
   .pilot-corepill-inst{display:inline-block;font-size:12.5px;font-weight:600;color:#3fb68b;margin-left:8px;vertical-align:3px;white-space:nowrap}
   .pilot-corepill-uninstall{font:inherit;font-size:12.5px;padding:4px 12px;border-radius:7px;border:1px solid var(--line);background:var(--panel2);color:var(--text);cursor:pointer;margin-left:8px;vertical-align:3px;white-space:nowrap}
   .pilot-corepill-uninstall:hover:not(:disabled),.pilot-cvuninstall:hover:not(:disabled){border-color:#ff6b6b;color:#ff6b6b}
+  .pilot-histbtn{font:inherit;font-size:11.5px;padding:1px 8px;border-radius:6px;border:1px solid var(--line);background:var(--panel2);color:var(--text);cursor:pointer}
+  .pilot-histbtn:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
+  .pilot-histbtn:disabled{opacity:.5;cursor:default}
   .pilot-corepill-uninstall:disabled{opacity:.5;cursor:default}
   #pilot-platimg-top{position:relative;width:260px;max-width:72vw;margin:2px 0 10px;border-radius:9px;overflow:hidden;border:1px solid var(--line);background:#0a0a0a}
   #pilot-platimg-top canvas,#pilot-platimg-top img{width:100%;aspect-ratio:521/165;object-fit:cover;display:block}
@@ -4734,7 +4737,8 @@ window.addEventListener("DOMContentLoaded", () => {
       const rel = (c.releases || [])[0];
       if (!rel || !rel.download_url) continue;
       const pids = (((rel.core || {}).metadata || {}).platform_ids) || [];
-      entries.push({ coreId: c.id, url: rel.download_url, pids });
+      entries.push({ coreId: c.id, url: rel.download_url, pids,
+        releases: (c.releases || []).filter(r => r.download_url).map(r => ({ v: ((r.core || {}).metadata || {}).version || r.version || "", url: r.download_url })) });
     }
     // Le pid de la base est souvent le nom court du core
     // (cps3newgeneration) et non le platform_id Library (cps3sf1) :
@@ -5508,6 +5512,51 @@ window.addEventListener("DOMContentLoaded", () => {
   // --- Options du core, integrees a sa page (Syl, 2026-12-10 :
   // le popup doublonnait l'en-tete de la page). Visibles seulement
   // SD montee ; sections completes si le core est installe.
+  // Installer une ancienne version depuis la release history
+  // (Syl, 2026-12-10) : seuls les fichiers du core sont remplaces,
+  // les jeux et JSONs sur la carte restent intacts.
+  async function installCoreVersion(pid, core, version, url){
+    const ans = await askConfirm("Install " + core.coreId + " version " + version + "?\n\nIt replaces the core files on the card. Your games stay as they are.", "Install " + version, false);
+    if (!ans) return;
+    showBar();
+    let files;
+    try { files = await unzip(await fetchZipBytes(url, (loaded, total) => barProg.update(total ? loaded / total : null, "Downloading " + core.coreId + " " + version + "… " + fmtMB(loaded) + (total ? " / " + fmtMB(total) : "")))); }
+    catch (e) { barProg.done(); batchLog("Download failed for " + core.coreId + " " + version + ": " + e.message, "err"); askAlert("Version " + version + " was not installed.\n\nDownload failed: " + e.message); return; }
+    const own = [...files].filter(([p]) => p.startsWith("Cores/" + core.coreId + "/"));
+    const todo = own.length ? own : [...files].filter(([p]) => p.startsWith("Cores/"));
+    let n = 0;
+    for (const [path, data] of todo){
+      await writeFile(SD, path.split("/"), data); n++;
+      barProg.update(n / todo.length, "Writing files " + n + "/" + todo.length + " — " + core.coreId);
+    }
+    barProg.done();
+    batchLog("✓ " + core.coreId + " " + version + " installed (" + n + " files).", "ok");
+    refreshCvBtns(); refreshRowStates();
+    if (typeof renderCoreHead === "function") renderCoreHead();
+  }
+  function decorateHist(pid, core){
+    const hist = document.getElementById("cv-hist");
+    if (!hist || !SD || !core.releases) return;
+    const m = (typeof CORES !== "undefined" && CORES[pid]) || {};
+    if (!m.hist || hist.dataset.pilot) return;
+    hist.dataset.pilot = "1";
+    hist.innerHTML = "";
+    for (const h of m.hist){
+      const line = document.createElement("span");
+      line.textContent = fmtDate(h.d) + " — " + h.v;
+      const rel = core.releases.find(r => r.v === h.v);
+      if (rel){
+        const b = document.createElement("button");
+        b.type = "button"; b.className = "pilot-histbtn"; b.textContent = "⬇ Install";
+        b.title = "Install version " + h.v + " on the SD card";
+        b.addEventListener("click", async () => { b.disabled = true; await installCoreVersion(pid, core, h.v, rel.url); b.disabled = false; });
+        line.appendChild(document.createTextNode(" "));
+        line.appendChild(b);
+      }
+      hist.appendChild(document.createElement("br"));
+      hist.appendChild(line);
+    }
+  }
   let coreOptsToken = 0;
   async function renderCoreOpts(){
     const token = ++coreOptsToken;
@@ -5560,6 +5609,7 @@ window.addEventListener("DOMContentLoaded", () => {
       }
     }
     renderTopPlatImg(pid, core);
+    decorateHist(pid, core);
     if (!SD){ if (wrap) wrap.remove(); return; }
     if (!wrap){
       wrap = document.createElement("div");
