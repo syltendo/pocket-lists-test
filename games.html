@@ -5958,7 +5958,7 @@ window.addEventListener("DOMContentLoaded", () => {
       const rows = [["Name", pf.name], ["Category", pf.category], ["Manufacturer", pf.manufacturer], ["Year", pf.year]]
         .filter(([, v]) => v !== undefined && v !== null && v !== "");
       info.innerHTML = rows.map(([k, v]) => '<div><span class="pp-ik">' + k + '</span> ' + esc(String(v)) + "</div>").join("")
-        || '<div class="pilot-platwarn">⚠ <b>No platform info on the card.</b> The Pocket needs Platforms/' + pid + '.json for this core to work properly — install it below.</div>';
+        || '<div class="pilot-platwarn">⚠ <b>No platform info on the card.</b> The Pocket needs Platforms/' + pid + '.json for this core to work properly.</div>';
       if (!rows.length){
         const rb = document.createElement("button");
         rb.type = "button"; rb.className = "pilot-rowbtn"; rb.textContent = "⬇ Install platform info";
@@ -5984,7 +5984,9 @@ window.addEventListener("DOMContentLoaded", () => {
             rb.disabled = false;
           }
         });
-        info.appendChild(rb);
+        const warn = info.querySelector(".pilot-platwarn");
+        (warn || info).appendChild(document.createElement("br"));
+        (warn || info).appendChild(rb);
       }
       wrapTop.appendChild(info);
     }
