@@ -5343,7 +5343,7 @@ window.addEventListener("DOMContentLoaded", () => {
   }
   async function openOrganizePopup(dbPid, core){
     const pid = core.pid || dbPid, coreId = core.coreId;
-    const pop = openPilotPopup("Organize games");
+    const pop = openPilotPopup("Organize games", [{ label: "Cancel" }]);
     const render = async () => {
       pop.body.innerHTML = '<div class="pp-note">Reading the card…</div>';
       const genreOf = genreResolver(dbPid);
