@@ -6139,29 +6139,6 @@ window.addEventListener("DOMContentLoaded", () => {
     btnrow.appendChild(upBtn);
     btnrow.appendChild(fileIn);
     container.appendChild(btnrow);
-    const resetBtn = document.createElement("button");
-    resetBtn.type = "button";
-    resetBtn.textContent = "Reset to the core's original image";
-    resetBtn.title = "Restore Platforms/_images/" + pid + ".bin from the " + core.coreId + " release";
-    resetBtn.addEventListener("click", async () => {
-      resetBtn.disabled = true;
-      try {
-        const files = await unzip(await fetchZipBytes(core.url, null));
-        const want = ("platforms/_images/" + pid + ".bin").toLowerCase();
-        let hit = null;
-        for (const [name, data] of files)
-          if (name.replace(/\\/g, "/").toLowerCase() === want) hit = data;
-        if (!hit || hit.length !== 171930){
-          collect("The " + core.coreId + " release ships no platform image for " + pid + " — nothing to reset to.", "err");
-          return;
-        }
-        stageBytes(hit, "the " + core.coreId + " original");
-        gal.querySelectorAll(".pp-galcell").forEach(c => c.classList.remove("sel"));
-        collect("Original image selected — Save to apply it.", "ok");
-      } catch (e) { collect("Could not reset the platform image: " + e.message, "err"); }
-      finally { resetBtn.disabled = false; }
-    });
-    btnrow.appendChild(resetBtn);
     return {
       save: async () => {
         if (!pending) return;
