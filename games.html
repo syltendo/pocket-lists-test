@@ -4305,6 +4305,17 @@ window.addEventListener("DOMContentLoaded", () => {
       });
     } catch (e) {}
   }
+  async function deleteHandle(key){
+    try {
+      const db = await idbHandles();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction("handles", "readwrite");
+        tx.objectStore("handles").delete(key);
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error);
+      });
+    } catch (e) {}
+  }
   async function loadHandle(key){
     try {
       const db = await idbHandles();
@@ -4350,6 +4361,24 @@ window.addEventListener("DOMContentLoaded", () => {
     setStatus();
     const activateSD = (h) => { SD = h; setStatus(); if (typeof renderCoreOpts === "function") renderCoreOpts(); if (CUR) window.pilotOnShow(CUR); decorateRows(); refreshRowStates(); refreshCvBtns(); if (typeof window.scanCardWith === "function") window.scanCardWith(h).catch(() => {}); };
     const activateLIB = async (h) => { LIB = h; rescanB.disabled = false; await indexLibrary(); setStatus(); refreshRowStates(); if (CUR) window.pilotOnShow(CUR); };
+    document.addEventListener("click", async (e) => {
+      if (!e.target.closest || !e.target.closest("#cardforget")) return;
+      SD = null;
+      delete pending.sd;
+      syncReconnect();
+      setStatus();
+      for (const k of Object.keys(SCANS)) delete SCANS[k];
+      document.querySelectorAll(".pilot-rowbtn[data-key]").forEach(b => {
+        b.textContent = "⬇ Install";
+        b.classList.remove("on", "srcmiss");
+        if (b._lab) b._lab.style.display = "none";
+        b.disabled = true;
+      });
+      refreshCvBtns();
+      if (typeof renderCoreOpts === "function") renderCoreOpts();
+      if (CUR) window.pilotOnShow(CUR);
+      await deleteHandle("sd");
+    });
     const pending = {};
     const syncReconnect = () => {
       const names = [];
