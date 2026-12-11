@@ -4355,6 +4355,7 @@ window.addEventListener("DOMContentLoaded", () => {
     const setStatus = () => {
       sdB.innerHTML = ICO_SD + esc(SD ? SD.name + " ✓" : "SD card…");
       sdB.classList.toggle("mounted", !!SD);
+      libRow.style.display = SD ? "" : "none";
       sdB.title = SD ? "SD card: " + SD.name + " — click to pick another folder" : "Pick the SD card folder";
       libB.innerHTML = ICO_LIB + esc(LIB ? LIB.name + " ✓" : "ROM library…");
       libB.classList.toggle("mounted", !!LIB);
