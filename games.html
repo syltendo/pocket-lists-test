@@ -5335,7 +5335,7 @@ window.addEventListener("DOMContentLoaded", () => {
       pop.body.innerHTML = "";
       const intro = document.createElement("div");
       intro.className = "pp-note";
-      intro.textContent = "Game JSONs live in Assets/" + pid + "/" + coreId + "/. Filing by genre moves the main games into genre folders inside that folder; _alternatives always stays at its root. Back to release layout undoes it.";
+      intro.textContent = "Game JSONs live in Assets/" + pid + "/" + coreId + "/. Sorting into genre folders moves the main games into genre folders inside that folder; _alternatives always stays at its root. Restore original layout undoes it.";
       pop.body.appendChild(intro);
       if (filed){
         const n = document.createElement("div");
@@ -5387,12 +5387,12 @@ window.addEventListener("DOMContentLoaded", () => {
       row.className = "pp-btnrow";
       const fileBtn = document.createElement("button");
       fileBtn.type = "button";
-      fileBtn.textContent = "📁 File by genre";
+      fileBtn.textContent = "📁 Sort into genre folders";
       fileBtn.disabled = !root.length;
       fileBtn.addEventListener("click", async () => { fileBtn.disabled = true; await fileCoreByGenre(dbPid, core, pop.collect); await render(); });
       const backBtn = document.createElement("button");
       backBtn.type = "button";
-      backBtn.textContent = "↩ Back to release layout";
+      backBtn.textContent = "↩ Restore original layout";
       backBtn.disabled = !filed;
       backBtn.addEventListener("click", async () => { backBtn.disabled = true; await unfileCore(dbPid, core, pop.collect); await render(); });
       row.append(fileBtn, backBtn);
