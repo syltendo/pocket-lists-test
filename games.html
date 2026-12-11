@@ -4102,6 +4102,7 @@ window.addEventListener("DOMContentLoaded", () => {
   #pilot-coreopts{margin:6px 0 4px}
   .pilot-corepill-btn{font:inherit;font-size:12.5px;font-weight:600;padding:4px 12px;border-radius:7px;border:1px solid var(--accent);background:var(--accent);color:#fff;cursor:pointer;margin-left:8px;vertical-align:3px;white-space:nowrap}
   .pilot-updatebtn{background:var(--hl);border-color:var(--hl);color:var(--hl-text)}
+  .pilot-cvupdate{background:var(--hl);border-color:var(--hl);color:var(--hl-text);font-weight:600}
   .pilot-corepill-btn:hover:not(:disabled){filter:brightness(1.08)}
   .pilot-corepill-btn:disabled{opacity:.5;cursor:default}
   .pilot-corepill-inst{display:inline-block;font-size:12.5px;font-weight:600;color:#3fb68b;margin-left:8px;vertical-align:3px;white-space:nowrap}
@@ -6462,8 +6463,11 @@ window.addEventListener("DOMContentLoaded", () => {
       const ub = document.createElement("button");
       ub.type = "button"; ub.className = "pilot-rowbtn pilot-cvuninstall"; ub.textContent = "Uninstall"; ub.style.display = "none";
       ub.addEventListener("click", () => cvUninstall(pid, b));
-      b._lab = lab; b._ub = ub;
-      box.appendChild(b); box.appendChild(lab); box.appendChild(ub);
+      const up = document.createElement("button");
+      up.type = "button"; up.className = "pilot-rowbtn pilot-cvupdate"; up.textContent = "⬆ Update"; up.style.display = "none";
+      up.addEventListener("click", () => cvUpdate(pid, b));
+      b._lab = lab; b._ub = ub; b._up = up;
+      box.appendChild(b); box.appendChild(lab); box.appendChild(up); box.appendChild(ub);
       titleTd.appendChild(box);
       updateCvBtn(pid, b);
     }
@@ -6478,8 +6482,11 @@ window.addEventListener("DOMContentLoaded", () => {
       const ub = document.createElement("button");
       ub.type = "button"; ub.className = "pilot-rowbtn pilot-cvuninstall"; ub.textContent = "Uninstall"; ub.style.display = "none";
       ub.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); cvUninstall(pid, b); });
-      b._lab = lab; b._ub = ub;
-      box.appendChild(b); box.appendChild(lab); box.appendChild(ub);
+      const up = document.createElement("button");
+      up.type = "button"; up.className = "pilot-rowbtn pilot-cvupdate"; up.textContent = "⬆ Update"; up.style.display = "none";
+      up.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); cvUpdate(pid, b); });
+      b._lab = lab; b._ub = ub; b._up = up;
+      box.appendChild(b); box.appendChild(lab); box.appendChild(up); box.appendChild(ub);
       card.appendChild(box);
       updateCvBtn(pid, b);
     }
@@ -6487,21 +6494,40 @@ window.addEventListener("DOMContentLoaded", () => {
   async function updateCvBtn(pid, b){
     const core = await resolveCore(pid);
     const lab = b._lab;
-    if (!core){ b.textContent = "—"; b.disabled = true; b.title = "No downloadable core in the Library"; b.style.display = ""; b.dataset.inst = ""; if (lab) lab.style.display = "none"; if (b._ub) b._ub.style.display = "none"; return; }
-    if (!SD){ b.textContent = "⬇ Install core"; b.disabled = true; b.style.display = ""; b.dataset.inst = ""; if (lab) lab.style.display = "none"; if (b._ub) b._ub.style.display = "none"; return; }
+    if (!core){ b.textContent = "—"; b.disabled = true; b.title = "No downloadable core in the Library"; b.style.display = ""; b.dataset.inst = ""; if (lab) lab.style.display = "none"; if (b._ub) b._ub.style.display = "none"; if (b._up) b._up.style.display = "none"; return; }
+    if (!SD){ b.textContent = "⬇ Install core"; b.disabled = true; b.style.display = ""; b.dataset.inst = ""; if (lab) lab.style.display = "none"; if (b._ub) b._ub.style.display = "none"; if (b._up) b._up.style.display = "none"; return; }
     const inst = await coreState(core.coreId);
     b.dataset.inst = inst ? "1" : "";
     if (inst){
       b.style.display = "none";
       if (lab) lab.style.display = "";
       if (b._ub){ b._ub.style.display = ""; b._ub.title = "Remove " + core.coreId + " from the SD card"; }
+      const cinst = (typeof coreInstall === "function") ? coreInstall(pid) : null;
+      if (b._up){
+        const m = (typeof CORES !== "undefined" && CORES[pid]) || {};
+        b._up.style.display = (cinst && cinst.upd) ? "" : "none";
+        b._up.textContent = "⬆ Update" + (m.v ? " to " + m.v.replace(/^v/, "") : "");
+        b._up.title = "Installed version " + ((cinst && cinst.iv) || "?") + " — install the latest release";
+      }
     } else {
       b.textContent = "⬇ Install core";
       b.disabled = false;
       b.style.display = "";
       if (lab) lab.style.display = "none";
       if (b._ub) b._ub.style.display = "none";
+      if (b._up) b._up.style.display = "none";
     }
+  }
+  async function cvUpdate(pid, b){
+    if (!SD) return;
+    const core = await resolveCore(pid);
+    if (!core) return;
+    if (b._up) b._up.disabled = true;
+    showBar();
+    const rel = core.releases && core.releases[0];
+    if (rel) await installCoreVersion(pid, core, rel.v, rel.url, true);
+    if (b._up) b._up.disabled = false;
+    refreshCvBtns(); refreshRowStates();
   }
   function refreshCvBtns(){ document.querySelectorAll(".pilot-rowbtn[data-pid]").forEach(b => updateCvBtn(b.dataset.pid, b)); }
   async function cvUninstall(pid, b){
