@@ -4107,7 +4107,12 @@ window.addEventListener("DOMContentLoaded", () => {
   .pilot-histbtn:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
   .pilot-histbtn:disabled{opacity:.5;cursor:default}
   .pilot-corepill-uninstall:disabled{opacity:.5;cursor:default}
-  #pilot-platimg-top{position:relative;width:260px;max-width:72vw;margin:2px 0 10px;border-radius:9px;overflow:hidden;border:1px solid var(--line);background:#0a0a0a}
+  #pilot-plattop{display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap;margin:2px 0 10px}
+  .pilot-platinfo{font-size:13.5px;line-height:1.9;color:var(--text);padding-top:2px}
+  .pilot-platinfo .pp-ik{color:var(--muted);display:inline-block;min-width:104px}
+  .pilot-platinfo button{margin-top:8px}
+  .pp-form-2col{grid-template-columns:repeat(2,1fr)}
+  #pilot-platimg-top{position:relative;width:260px;max-width:72vw;margin:0;flex:none;border-radius:9px;overflow:hidden;border:1px solid var(--line);background:#0a0a0a}
   #pilot-platimg-top canvas,#pilot-platimg-top img{width:100%;aspect-ratio:521/165;object-fit:cover;display:block}
   #pilot-platimg-top.editable{cursor:pointer}
   #pilot-platimg-top .pilot-platimg-hint{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.55);color:#fff;font-size:13.5px;font-weight:600;opacity:0;transition:opacity .15s}
@@ -5562,7 +5567,7 @@ window.addEventListener("DOMContentLoaded", () => {
     const token = ++coreOptsToken;
     let wrap = document.getElementById("pilot-coreopts");
     const pid = (typeof COREVIEW !== "undefined" && COREVIEW) ? COREVIEW.pid : null;
-    if (!pid){ if (wrap) wrap.remove(); const ti = document.getElementById("pilot-platimg-top"); if (ti) ti.remove(); return; }
+    if (!pid){ if (wrap) wrap.remove(); const ti = document.getElementById("pilot-plattop"); if (ti) ti.remove(); return; }
     const core = await resolveCore(pid);
     if (token !== coreOptsToken) return;
     if (!core){ if (wrap) wrap.remove(); return; }
@@ -5629,12 +5634,10 @@ window.addEventListener("DOMContentLoaded", () => {
       const pop = openPilotPopup("Required Files");
       await buildRequiredList(pid, core, pop.body, pop.collect);
     });
-    try {
-      await buildPlatSection(pid, core, wrap, collect);
-      if (token !== coreOptsToken) return;
-      // Display Modes masque pour le moment (Syl, 2026-12-10) :
-      // await buildDMSection(pid, core, wrap, collect);
-    } catch (e) { status.textContent = "Could not load the core details: " + e.message; }
+    // Platform info : a droite de l'image, lecture seule (Syl,
+    // 2026-12-10) — voir renderTopPlatImg.
+    // Display Modes masque pour le moment (Syl, 2026-12-10) :
+    // await buildDMSection(pid, core, wrap, collect);
   }
   // Accroches : la page du core se (re)dessine -> options a jour ;
   // on la quitte -> options retirees.
@@ -5908,11 +5911,15 @@ window.addEventListener("DOMContentLoaded", () => {
   async function renderTopPlatImg(dbPid, core){
     const title = document.getElementById("listtitle");
     if (!title) return;
+    let wrapTop = document.getElementById("pilot-plattop");
+    if (!wrapTop){ wrapTop = document.createElement("div"); wrapTop.id = "pilot-plattop"; }
     let box = document.getElementById("pilot-platimg-top");
     if (!box){ box = document.createElement("div"); box.id = "pilot-platimg-top"; }
-    // Au-dessus du titre : avant la rangee flex, pas dedans
+    // Au-dessus du titre : avant la rangee flex, pas dedans.
+    // Image a gauche, infos de plateforme a droite (Syl, 2026-12-10).
     const row = title.closest(".listtitlerow") || title;
-    row.before(box);
+    row.before(wrapTop);
+    wrapTop.appendChild(box);
     box.innerHTML = "";
     box.classList.add("editable");
     box.title = SD ? "Change the platform image" : "Pick the SD card to change the platform image";
@@ -5937,6 +5944,63 @@ window.addEventListener("DOMContentLoaded", () => {
       if (!SD){ const sdB = document.getElementById("pilot-sd"); if (sdB) sdB.click(); return; }
       openPlatImgPopup(dbPid, core);
     };
+    // Infos de plateforme en lecture seule, bouton Edit -> popup
+    let info = wrapTop.querySelector(".pilot-platinfo");
+    if (info) info.remove();
+    if (SD){
+      const pj = (await readCardJSON(["Platforms", pid + ".json"])) || { platform: {} };
+      if (typeof COREVIEW === "undefined" || !COREVIEW || COREVIEW.pid !== dbPid) return;
+      const pf = pj.platform || {};
+      info = document.createElement("div");
+      info.className = "pilot-platinfo";
+      const rows = [["Name", pf.name], ["Category", pf.category], ["Manufacturer", pf.manufacturer], ["Year", pf.year]]
+        .filter(([, v]) => v !== undefined && v !== null && v !== "");
+      info.innerHTML = rows.map(([k, v]) => '<div><span class="pp-ik">' + k + '</span> ' + esc(String(v)) + "</div>").join("")
+        || '<div class="pp-note">No platform info on the card yet.</div>';
+      const eb = document.createElement("button");
+      eb.type = "button"; eb.className = "pilot-rowbtn"; eb.textContent = "✎ Edit info";
+      eb.addEventListener("click", () => openPlatInfoPopup(dbPid, core));
+      info.appendChild(eb);
+      wrapTop.appendChild(info);
+    }
+  }
+  async function openPlatInfoPopup(dbPid, core){
+    const pid = core.pid || dbPid;
+    const pj = (await readCardJSON(["Platforms", pid + ".json"])) || { platform: {} };
+    const pf = pj.platform || {};
+    const inputs = {};
+    const { body, collect } = openPilotPopup("Platform info", [
+      { label: "Cancel" },
+      { label: "Save", primary: true, onClick: async () => {
+        const np = { ...pf };
+        np.name = inputs.name.value.trim();
+        np.category = inputs.category.value.trim();
+        np.manufacturer = inputs.manufacturer.value.trim();
+        const y = parseInt(inputs.year.value, 10);
+        if (Number.isFinite(y)) np.year = y; else delete np.year;
+        pj.platform = np;
+        await writeFile(SD, ["Platforms", pid + ".json"], new TextEncoder().encode(JSON.stringify(pj, null, 2)));
+        batchLog("✓ Platform info saved to Platforms/" + pid + ".json.", "ok");
+        renderTopPlatImg(dbPid, core);
+      } }
+    ]);
+    const form = document.createElement("div");
+    form.className = "pp-form pp-form-2col";
+    for (const [lab, key, val] of [["Name", "name", pf.name || ""], ["Category", "category", pf.category || ""], ["Manufacturer", "manufacturer", pf.manufacturer || ""], ["Year", "year", pf.year || ""]]){
+      const l = document.createElement("label");
+      l.textContent = lab;
+      const inp = document.createElement("input");
+      inp.type = key === "year" ? "number" : "text";
+      inp.value = val;
+      inputs[key] = inp;
+      l.appendChild(inp);
+      form.appendChild(l);
+    }
+    body.appendChild(form);
+    const note = document.createElement("div");
+    note.className = "pp-note";
+    note.textContent = "Platform info lives in Platforms/" + pid + ".json — the same file Pocket Sync and the Pocket read.";
+    body.appendChild(note);
   }
   function openPilotPopup(title, buttons){
     const back = document.createElement("div"); back.className = "ask-back";
