@@ -5315,7 +5315,7 @@ window.addEventListener("DOMContentLoaded", () => {
   }
   async function openOrganizePopup(dbPid, core){
     const pid = core.pid || dbPid, coreId = core.coreId;
-    const pop = openPilotPopup("Organizing");
+    const pop = openPilotPopup("Organize games");
     const render = async () => {
       pop.body.innerHTML = '<div class="pp-note">Reading the card…</div>';
       const genreOf = genreResolver(dbPid);
@@ -5544,7 +5544,7 @@ window.addEventListener("DOMContentLoaded", () => {
     const acts = wrap.querySelector(".pp-actions");
     const mk = (label2, fn) => { const x = document.createElement("button"); x.type = "button"; x.textContent = label2; x.addEventListener("click", async () => { x.disabled = true; await fn(); x.disabled = false; }); acts.appendChild(x); return x; };
     if (!inst){ wrap.remove(); return; }
-    mk("Organizing", () => openOrganizePopup(pid, core));
+    mk("Organize", () => openOrganizePopup(pid, core));
     mk("Required Files", async () => {
       const pop = openPilotPopup("Required Files");
       await buildRequiredList(pid, core, pop.body, pop.collect);
