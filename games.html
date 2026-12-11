@@ -907,9 +907,8 @@ const SORTVAL = {
   ports:   r => (r.home_ports || []).length,
   added:   r => r.added || null,
   updated: r => r.updated || null,
-  installed: r => (typeof cardHas === "function" && cardHas(r)) ? 1 : 0,
 };
-function syncSortSel(){ const s = $("sortsel"); if (s) s.value = ["added", "updated", "title", "year", "installed"].includes(sortKey) ? sortKey : ""; }
+function syncSortSel(){ const s = $("sortsel"); if (s) s.value = ["added", "updated", "title", "year"].includes(sortKey) ? sortKey : ""; }
 function markHeaders(){
   syncSortSel();
   document.querySelectorAll("th.sortable").forEach(th => {
@@ -1072,7 +1071,6 @@ function ensureCoreShell(){
     if (v === "created") CV_SORT = { k: "created", d: -1 };
     else if (v === "updated") CV_SORT = { k: "updated", d: -1 };
     else if (v === "platform") CV_SORT = { k: "platform", d: 1 };
-    else if (v === "installed") CV_SORT = { k: "installed", d: -1 };
     renderCoreIndex();
   });
   const cvqpop = $("cv-qpop"), cvqbtn = $("cv-qbtn");
@@ -1104,7 +1102,7 @@ function renderCoreIndex(){
   CVIEW = "index";
   ensureCoreShell();
   syncFilterUI();
-  const _ss = $("cv-sortsel"); if (_ss) _ss.value = ["created", "updated", "platform", "installed"].includes(CV_SORT.k) ? CV_SORT.k : "";
+  const _ss = $("cv-sortsel"); if (_ss) _ss.value = ["created", "updated", "platform"].includes(CV_SORT.k) ? CV_SORT.k : "";
   const infos = cvSideFiltered(cvFiltered([...coreInfoMap().values()]));
   const k = CV_SORT.k, d = CV_SORT.d;
   infos.sort((a, b) => {
@@ -1113,7 +1111,6 @@ function renderCoreIndex(){
     else if (k === "updated") { va = (CORES[a.pid] || {}).u || ""; vb = (CORES[b.pid] || {}).u || ""; }
     else if (k === "created") { va = (CORES[a.pid] || {}).r || ""; vb = (CORES[b.pid] || {}).r || ""; }
     else if (k === "author") { va = a.authors.map(x => x.name || "").join(", ").toLowerCase(); vb = b.authors.map(x => x.name || "").join(", ").toLowerCase(); }
-    else if (k === "installed") { const ia = coreInstall(a.pid), ib = coreInstall(b.pid); va = ia && ia.installed ? 1 : 0; vb = ib && ib.installed ? 1 : 0; }
     else { va = a.platform.toLowerCase(); vb = b.platform.toLowerCase(); }
     return (va < vb ? -1 : va > vb ? 1 : 0) * d;
   });
@@ -3510,7 +3507,6 @@ fetch("https://syltendo.github.io/pocket-arcade/games.json", {cache: "no-cache"}
     else if (v === "updated") { sortKey = "updated"; sortDir = -1; }
     else if (v === "title") { sortKey = "title"; sortDir = 1; }
     else if (v === "year") { sortKey = "year"; sortDir = -1; }
-    else if (v === "installed") { sortKey = "installed"; sortDir = -1; }
     markHeaders(); apply();
   });
   $("f-special").addEventListener("click", e => {
@@ -4360,19 +4356,6 @@ window.addEventListener("DOMContentLoaded", () => {
       sdB.innerHTML = ICO_SD + esc(SD ? SD.name + " ✓" : "SD card…");
       sdB.classList.toggle("mounted", !!SD);
       libRow.style.display = SD ? "" : "none";
-      for (const id of ["sortsel", "cv-sortsel"]){
-        const sel = document.getElementById(id);
-        if (!sel) continue;
-        let opt = sel.querySelector('option[value="installed"]');
-        if (SD && !opt){
-          opt = document.createElement("option");
-          opt.value = "installed"; opt.textContent = "Installed";
-          sel.appendChild(opt);
-        } else if (!SD && opt) opt.remove();
-      }
-      if (!SD && typeof sortKey !== "undefined" && sortKey === "installed"){ sortKey = "added"; sortDir = -1; if (typeof markHeaders === "function") markHeaders(); if (typeof apply === "function") apply(); }
-      if (!SD && typeof CV_SORT !== "undefined" && CV_SORT.k === "installed"){ CV_SORT = { k: "updated", d: -1 }; if (typeof CVIEW !== "undefined" && CVIEW === "index" && typeof renderCoreIndex === "function") renderCoreIndex(); }
-      sdB.title = SD ? "SD card: " + SD.name + " — click to pick another folder" : "Pick the SD card folder";
       libB.innerHTML = ICO_LIB + esc(LIB ? LIB.name + " ✓" : "ROM library…");
       libB.classList.toggle("mounted", !!LIB);
       libForgetB.style.display = LIB ? "" : "none";
@@ -4899,6 +4882,15 @@ window.addEventListener("DOMContentLoaded", () => {
     return img;
   }
   const coreInstallDecisions = new Map();
+  function errCapture(logFn){
+    const errs = [];
+    return { errs, log: (msg, cls) => { if (cls === "err") errs.push(msg); logFn(msg, cls); } };
+  }
+  function installFailedPopup(title, errs){
+    const lines = errs.filter(m => !/install skipped|Install incomplete/.test(m));
+    if (!lines.length) return;
+    askAlert(title + " was not installed.\n\n" + lines.join("\n"));
+  }
   async function install(g, logFn, prog){
     const L = logFn || plog;
     const dbPid = ppid((g.platforms || [])[0] || "");
@@ -5047,7 +5039,9 @@ window.addEventListener("DOMContentLoaded", () => {
   document.addEventListener("click", async (e) => {
     if (e.target.id !== "lb2-install" || busy || !CUR) return;
     busy = true; syncBtn();
-    try { await install(CUR, plog, lbProg); } catch (err) { lbProg.done(); plog("Unexpected error: " + (err && err.message || err), "err"); }
+    const cap = errCapture(plog);
+    try { if (!(await install(CUR, cap.log, lbProg))) installFailedPopup(CUR.title, cap.errs); }
+    catch (err) { lbProg.done(); plog("Unexpected error: " + (err && err.message || err), "err"); askAlert(CUR.title + " was not installed.\n\nUnexpected error: " + (err && err.message || err)); }
     busy = false; syncBtn();
   });
   // --- Etat d'installation par plateforme (scan mis en cache) ---
@@ -5196,7 +5190,8 @@ window.addEventListener("DOMContentLoaded", () => {
       if (await askConfirm("Remove " + g.title + " from the card?\n\nIts instance JSON and ROM — the core stays.", "Remove", true)) await uninstall(g, batchLog);
     } else {
       if (!LIB){ askAlert("Pick your ROM library in the sidebar first."); b.disabled = false; return; }
-      await install(g, batchLog, barProg);
+      const cap = errCapture(batchLog);
+      if (!(await install(g, cap.log, barProg))) installFailedPopup(g.title, cap.errs);
     }
     invalidateScan(pid);
     updateRowBtn(g, b);
@@ -5481,7 +5476,7 @@ window.addEventListener("DOMContentLoaded", () => {
     };
     await sweep(["Assets", pid, coreId]);
     await sweep(["Assets", pid]);
-    L("Back to release layout: " + moved + " JSON(s) moved into " + coreId + "/.", moved ? "ok" : undefined);
+    L("Restore original layout: " + moved + " JSON(s) moved into " + coreId + "/.", moved ? "ok" : undefined);
     invalidateScan(dbPid);
   }
   // --- Lecture de fichiers sur la carte ---
@@ -5582,7 +5577,9 @@ window.addEventListener("DOMContentLoaded", () => {
           if (!SD){ const sdB = document.getElementById("pilot-sd"); if (sdB) sdB.click(); return; }
           b.disabled = true;
           showBar();
-          await installCore(pid, batchLog, barProg);
+          const cap = errCapture(batchLog);
+          if (!(await installCore(pid, cap.log, barProg)) && cap.errs.length)
+            askAlert("The core was not installed.\n\n" + cap.errs.join("\n"));
           refreshCvBtns(); refreshRowStates();
           if (typeof renderCoreHead === "function") renderCoreHead();
         });
@@ -6276,7 +6273,9 @@ window.addEventListener("DOMContentLoaded", () => {
     if (await coreState(core.coreId)) return;
     b.disabled = true;
     showBar();
-    await installCore(pid, batchLog, barProg);
+    const cap = errCapture(batchLog);
+    if (!(await installCore(pid, cap.log, barProg)) && cap.errs.length)
+      askAlert("The core was not installed.\n\n" + cap.errs.join("\n"));
     updateCvBtn(pid, b);
     b.disabled = false;
   }
