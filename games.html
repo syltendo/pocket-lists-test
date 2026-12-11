@@ -6067,6 +6067,7 @@ window.addEventListener("DOMContentLoaded", () => {
     let info = wrapTop.querySelector(".pilot-platinfo");
     if (info) info.remove();
     if (SD){
+      const coreInst = await coreState(core.coreId);
       const pj = (await readCardJSON(["Platforms", pid + ".json"])) || { platform: {} };
       if (typeof COREVIEW === "undefined" || !COREVIEW || COREVIEW.pid !== dbPid) return;
       const pf = pj.platform || {};
@@ -6115,10 +6116,10 @@ window.addEventListener("DOMContentLoaded", () => {
           line.append(k, document.createTextNode(" "), val);
           info.appendChild(line);
         }
-      } else {
+      } else if (coreInst) {
         info.innerHTML = '<div class="pilot-platwarn">⚠ <b>No platform info on the card.</b> The Pocket needs Platforms/' + pid + '.json for this core to work properly.</div>';
       }
-      if (!rows.length){
+      if (!rows.length && coreInst){
         const rb = document.createElement("button");
         rb.type = "button"; rb.className = "pilot-rowbtn"; rb.textContent = "⬇ Install platform info";
         rb.title = "Write Platforms/" + pid + ".json from the " + core.coreId + " release";
