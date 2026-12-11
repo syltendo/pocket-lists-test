@@ -907,8 +907,9 @@ const SORTVAL = {
   ports:   r => (r.home_ports || []).length,
   added:   r => r.added || null,
   updated: r => r.updated || null,
+  installed: r => (typeof cardHas === "function" && cardHas(r)) ? 1 : 0,
 };
-function syncSortSel(){ const s = $("sortsel"); if (s) s.value = ["added", "updated", "title", "year"].includes(sortKey) ? sortKey : ""; }
+function syncSortSel(){ const s = $("sortsel"); if (s) s.value = ["added", "updated", "title", "year", "installed"].includes(sortKey) ? sortKey : ""; }
 function markHeaders(){
   syncSortSel();
   document.querySelectorAll("th.sortable").forEach(th => {
@@ -1071,6 +1072,7 @@ function ensureCoreShell(){
     if (v === "created") CV_SORT = { k: "created", d: -1 };
     else if (v === "updated") CV_SORT = { k: "updated", d: -1 };
     else if (v === "platform") CV_SORT = { k: "platform", d: 1 };
+    else if (v === "installed") CV_SORT = { k: "installed", d: -1 };
     renderCoreIndex();
   });
   const cvqpop = $("cv-qpop"), cvqbtn = $("cv-qbtn");
@@ -1102,7 +1104,7 @@ function renderCoreIndex(){
   CVIEW = "index";
   ensureCoreShell();
   syncFilterUI();
-  const _ss = $("cv-sortsel"); if (_ss) _ss.value = ["created", "updated", "platform"].includes(CV_SORT.k) ? CV_SORT.k : "";
+  const _ss = $("cv-sortsel"); if (_ss) _ss.value = ["created", "updated", "platform", "installed"].includes(CV_SORT.k) ? CV_SORT.k : "";
   const infos = cvSideFiltered(cvFiltered([...coreInfoMap().values()]));
   const k = CV_SORT.k, d = CV_SORT.d;
   infos.sort((a, b) => {
@@ -1111,6 +1113,7 @@ function renderCoreIndex(){
     else if (k === "updated") { va = (CORES[a.pid] || {}).u || ""; vb = (CORES[b.pid] || {}).u || ""; }
     else if (k === "created") { va = (CORES[a.pid] || {}).r || ""; vb = (CORES[b.pid] || {}).r || ""; }
     else if (k === "author") { va = a.authors.map(x => x.name || "").join(", ").toLowerCase(); vb = b.authors.map(x => x.name || "").join(", ").toLowerCase(); }
+    else if (k === "installed") { const ia = coreInstall(a.pid), ib = coreInstall(b.pid); va = ia && ia.installed ? 1 : 0; vb = ib && ib.installed ? 1 : 0; }
     else { va = a.platform.toLowerCase(); vb = b.platform.toLowerCase(); }
     return (va < vb ? -1 : va > vb ? 1 : 0) * d;
   });
@@ -3507,6 +3510,7 @@ fetch("https://syltendo.github.io/pocket-arcade/games.json", {cache: "no-cache"}
     else if (v === "updated") { sortKey = "updated"; sortDir = -1; }
     else if (v === "title") { sortKey = "title"; sortDir = 1; }
     else if (v === "year") { sortKey = "year"; sortDir = -1; }
+    else if (v === "installed") { sortKey = "installed"; sortDir = -1; }
     markHeaders(); apply();
   });
   $("f-special").addEventListener("click", e => {
@@ -4356,6 +4360,18 @@ window.addEventListener("DOMContentLoaded", () => {
       sdB.innerHTML = ICO_SD + esc(SD ? SD.name + " ✓" : "SD card…");
       sdB.classList.toggle("mounted", !!SD);
       libRow.style.display = SD ? "" : "none";
+      for (const id of ["sortsel", "cv-sortsel"]){
+        const sel = document.getElementById(id);
+        if (!sel) continue;
+        let opt = sel.querySelector('option[value="installed"]');
+        if (SD && !opt){
+          opt = document.createElement("option");
+          opt.value = "installed"; opt.textContent = "Installed";
+          sel.appendChild(opt);
+        } else if (!SD && opt) opt.remove();
+      }
+      if (!SD && typeof sortKey !== "undefined" && sortKey === "installed"){ sortKey = "added"; sortDir = -1; if (typeof markHeaders === "function") markHeaders(); if (typeof apply === "function") apply(); }
+      if (!SD && typeof CV_SORT !== "undefined" && CV_SORT.k === "installed"){ CV_SORT = { k: "updated", d: -1 }; if (typeof CVIEW !== "undefined" && CVIEW === "index" && typeof renderCoreIndex === "function") renderCoreIndex(); }
       sdB.title = SD ? "SD card: " + SD.name + " — click to pick another folder" : "Pick the SD card folder";
       libB.innerHTML = ICO_LIB + esc(LIB ? LIB.name + " ✓" : "ROM library…");
       libB.classList.toggle("mounted", !!LIB);
