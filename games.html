@@ -4111,6 +4111,11 @@ window.addEventListener("DOMContentLoaded", () => {
   .pilot-platinfo{font-size:13px;line-height:1.65;color:var(--text)}
   .pilot-platinfo .pp-ik{color:var(--muted);display:inline-block;min-width:104px}
   .pilot-platinfo button{margin-top:8px;justify-self:start}
+  .pilot-platedit{cursor:text;padding:1px 5px;margin-left:-5px;border-radius:4px}
+  .pilot-platedit:hover{background:rgba(var(--accent-rgb),.14)}
+  .pilot-platedit .mn-ico{color:var(--accent);margin-left:5px;font-size:11px;opacity:0;transition:opacity .15s}
+  .pilot-platedit:hover .mn-ico{opacity:1}
+  .pilot-platinput{font:inherit;font-size:13px;background:var(--panel2);color:var(--text);border:1px solid var(--accent);border-radius:5px;padding:1px 6px;width:170px}
   .pilot-platwarn{border:1px solid #e8a13a;background:rgba(232,161,58,.12);color:var(--text);border-radius:8px;padding:8px 12px;max-width:420px;line-height:1.45}
   .pp-form-2col{grid-template-columns:repeat(2,1fr)}
   #pilot-platimg-top{position:relative;width:280px;max-width:72vw;margin:0;flex:none;border-radius:9px;overflow:hidden;border:1px solid var(--line);background:#0a0a0a}
@@ -5631,7 +5636,6 @@ window.addEventListener("DOMContentLoaded", () => {
     const mk = (label2, fn) => { const x = document.createElement("button"); x.type = "button"; x.textContent = label2; x.addEventListener("click", async () => { x.disabled = true; await fn(); x.disabled = false; }); acts.appendChild(x); return x; };
     if (!inst){ wrap.remove(); return; }
     mk("Organize games", () => openOrganizePopup(pid, core));
-    mk("✎ Edit platform info", () => openPlatInfoPopup(pid, core));
     mk("Required Files", async () => {
       const pop = openPilotPopup("Required Files");
       await buildRequiredList(pid, core, pop.body, pop.collect);
@@ -5955,10 +5959,52 @@ window.addEventListener("DOMContentLoaded", () => {
       const pf = pj.platform || {};
       info = document.createElement("div");
       info.className = "pilot-platinfo";
-      const rows = [["Name", pf.name], ["Category", pf.category], ["Manufacturer", pf.manufacturer], ["Year", pf.year]]
-        .filter(([, v]) => v !== undefined && v !== null && v !== "");
-      info.innerHTML = rows.map(([k, v]) => '<div><span class="pp-ik">' + k + '</span> ' + esc(String(v)) + "</div>").join("")
-        || '<div class="pilot-platwarn">⚠ <b>No platform info on the card.</b> The Pocket needs Platforms/' + pid + '.json for this core to work properly.</div>';
+      const rows = [["Name", "name", pf.name], ["Category", "category", pf.category], ["Manufacturer", "manufacturer", pf.manufacturer], ["Year", "year", pf.year]]
+        .filter(([, , v]) => v !== undefined && v !== null && v !== "");
+      if (rows.length){
+        for (const [lab, key, v] of rows){
+          const line = document.createElement("div");
+          const k = document.createElement("span"); k.className = "pp-ik"; k.textContent = lab;
+          const val = document.createElement("span");
+          val.className = "pilot-platedit";
+          val.title = "Click to edit";
+          val.textContent = String(v);
+          const ico = document.createElement("span"); ico.className = "mn-ico"; ico.textContent = "✎";
+          val.appendChild(ico);
+          val.addEventListener("click", () => {
+            const inp = document.createElement("input");
+            inp.type = key === "year" ? "number" : "text";
+            inp.className = "pilot-platinput";
+            inp.value = String(v);
+            val.replaceWith(inp);
+            inp.focus(); inp.select();
+            let done = false;
+            const finish = async (save) => {
+              if (done) return; done = true;
+              if (save && inp.value.trim() !== String(v)){
+                const np = { ...pf };
+                if (key === "year"){
+                  const y = parseInt(inp.value, 10);
+                  if (Number.isFinite(y)) np.year = y; else delete np.year;
+                } else np[key] = inp.value.trim();
+                pj.platform = np;
+                await writeFile(SD, ["Platforms", pid + ".json"], new TextEncoder().encode(JSON.stringify(pj, null, 2)));
+                batchLog("✓ Platform info saved to Platforms/" + pid + ".json.", "ok");
+              }
+              renderTopPlatImg(dbPid, core);
+            };
+            inp.addEventListener("blur", () => finish(true));
+            inp.addEventListener("keydown", e => {
+              if (e.key === "Enter") inp.blur();
+              else if (e.key === "Escape"){ done = true; renderTopPlatImg(dbPid, core); }
+            });
+          });
+          line.append(k, document.createTextNode(" "), val);
+          info.appendChild(line);
+        }
+      } else {
+        info.innerHTML = '<div class="pilot-platwarn">⚠ <b>No platform info on the card.</b> The Pocket needs Platforms/' + pid + '.json for this core to work properly.</div>';
+      }
       if (!rows.length){
         const rb = document.createElement("button");
         rb.type = "button"; rb.className = "pilot-rowbtn"; rb.textContent = "⬇ Install platform info";
@@ -5990,44 +6036,6 @@ window.addEventListener("DOMContentLoaded", () => {
       }
       wrapTop.appendChild(info);
     }
-  }
-  async function openPlatInfoPopup(dbPid, core){
-    const pid = core.pid || dbPid;
-    const pj = (await readCardJSON(["Platforms", pid + ".json"])) || { platform: {} };
-    const pf = pj.platform || {};
-    const inputs = {};
-    const { body, collect } = openPilotPopup("Platform info", [
-      { label: "Cancel" },
-      { label: "Save", primary: true, onClick: async () => {
-        const np = { ...pf };
-        np.name = inputs.name.value.trim();
-        np.category = inputs.category.value.trim();
-        np.manufacturer = inputs.manufacturer.value.trim();
-        const y = parseInt(inputs.year.value, 10);
-        if (Number.isFinite(y)) np.year = y; else delete np.year;
-        pj.platform = np;
-        await writeFile(SD, ["Platforms", pid + ".json"], new TextEncoder().encode(JSON.stringify(pj, null, 2)));
-        batchLog("✓ Platform info saved to Platforms/" + pid + ".json.", "ok");
-        renderTopPlatImg(dbPid, core);
-      } }
-    ]);
-    const form = document.createElement("div");
-    form.className = "pp-form pp-form-2col";
-    for (const [lab, key, val] of [["Name", "name", pf.name || ""], ["Category", "category", pf.category || ""], ["Manufacturer", "manufacturer", pf.manufacturer || ""], ["Year", "year", pf.year || ""]]){
-      const l = document.createElement("label");
-      l.textContent = lab;
-      const inp = document.createElement("input");
-      inp.type = key === "year" ? "number" : "text";
-      inp.value = val;
-      inputs[key] = inp;
-      l.appendChild(inp);
-      form.appendChild(l);
-    }
-    body.appendChild(form);
-    const note = document.createElement("div");
-    note.className = "pp-note";
-    note.textContent = "Platform info lives in Platforms/" + pid + ".json — the file the Pocket reads.";
-    body.appendChild(note);
   }
   function openPilotPopup(title, buttons){
     const back = document.createElement("div"); back.className = "ask-back";
