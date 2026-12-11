@@ -5588,6 +5588,54 @@ window.addEventListener("DOMContentLoaded", () => {
       hist.appendChild(line);
     }
   }
+  // Nettoyage des JSONs orphelins (Syl, 2026-12-10) : les instance
+  // JSONs dont aucun fichier demande (data_slots) n'est dans common/
+  // correspondent a des jeux non installes — la Pocket les listerait
+  // sans pouvoir les lancer. Confirmation avec le compte exact.
+  async function cleanOrphans(pid, core, collect){
+    const realPid = core.pid || pid;
+    const base = await getDir(SD, ["Assets", realPid, core.coreId], false);
+    if (!base){ collect("No game JSONs on the card for this core.", "ok"); return; }
+    const common = new Set();
+    const commonDir = await getDir(SD, ["Assets", realPid, "common"], false);
+    if (commonDir) for await (const h of commonDir.values()) if (h.kind === "file") common.add(h.name.toLowerCase());
+    const orphans = [], kept = [];
+    const walk = async (dir, rel, depth) => {
+      if (depth > 4) return;
+      for await (const h of dir.values()){
+        if (h.kind === "directory"){ await walk(h, rel ? rel + "/" + h.name : h.name, depth + 1); continue; }
+        if (!h.name.toLowerCase().endsWith(".json") || h.name.startsWith("._")) continue;
+        let wanted = [];
+        try {
+          const j = JSON.parse(await (await h.getFile()).text());
+          wanted = ((j.instance && j.instance.data_slots) || [])
+            .map(s => s && s.filename ? String(s.filename).split("/").pop().toLowerCase() : "")
+            .filter(Boolean);
+        } catch (e) {}
+        const entry = { dir, name: h.name, rel: rel ? rel + "/" + h.name : h.name };
+        if (wanted.length && !wanted.some(w => common.has(w))) orphans.push(entry);
+        else kept.push(entry);
+      }
+    };
+    await walk(base, "", 0);
+    if (!orphans.length){ collect("No orphan game JSONs — every JSON on the card has its ROM in common/.", "ok"); return; }
+    const sample = orphans.slice(0, 5).map(o => o.name.replace(/\.json$/, "")).join(", ");
+    const yes = await askConfirm(
+      orphans.length + " game JSON(s) on the card have no ROM in Assets/" + realPid + "/common/ — those games cannot run, but the Pocket lists them anyway.\n\n" +
+      sample + (orphans.length > 5 ? ", …" : "") + "\n\n" +
+      kept.length + " JSON(s) with their ROM present stay untouched. Installing a game again brings its JSON back.",
+      "Remove " + orphans.length + " orphan JSON(s)", true);
+    if (!yes) return;
+    showBar();
+    let n = 0;
+    for (const o of orphans){
+      try { await o.dir.removeEntry(o.name); n++; }
+      catch (e) { if (e.name !== "NotFoundError") collect("Could not remove " + o.rel + ": " + e.message, "err"); }
+    }
+    invalidateScan(pid);
+    collect("Removed " + n + " orphan game JSON(s). " + kept.length + " installed game(s) kept.", "ok");
+    refreshRowStates();
+  }
   let coreOptsToken = 0;
   async function renderCoreOpts(){
     const token = ++coreOptsToken;
@@ -5657,6 +5705,7 @@ window.addEventListener("DOMContentLoaded", () => {
     const mk = (label2, fn) => { const x = document.createElement("button"); x.type = "button"; x.textContent = label2; x.addEventListener("click", async () => { x.disabled = true; await fn(); x.disabled = false; }); acts.appendChild(x); return x; };
     if (!inst){ wrap.remove(); return; }
     mk("Organize games", () => openOrganizePopup(pid, core));
+    mk("Clean orphan JSONs", () => cleanOrphans(pid, core, collect));
     mk("Required Files", async () => {
       const pop = openPilotPopup("Required Files");
       await buildRequiredList(pid, core, pop.body, pop.collect);
