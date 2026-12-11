@@ -4239,52 +4239,18 @@ window.addEventListener("DOMContentLoaded", () => {
   function ready(){ return !!(SD && LIB); }
   function syncBtn(){
     const b = document.getElementById("lb2-install");
-    if (b) b.disabled = !ready() || !CUR || busy;
+    if (b) b.style.display = "none"; // pas d'installation depuis la lightbox (Syl, 2026-12-10)
   }
-  window.pilotOnShow = function(r){
+  window.pilotOnShow = async function(r){
     CUR = r;
     const el = logEl(); if (el) el.innerHTML = "";
-    if (!window.showDirectoryPicker) plog("This browser cannot write to folders — open this page in Chrome or Edge.");
-    else if (!ready()) plog("Pick the SD card and your ROM library in the sidebar (My SD card) first.");
-    else {
-      const main = (r.versions || [])[0] || { set: r.set, title: r.title };
-      plog("Ready: " + r.title + " — core " + (r.platforms || ["?"])[0] + ", ROM " + main.set + ".rom.");
-      availabilityHint(r);
-    }
     syncBtn();
-  };
-  // Dit exactement quel(s) fichier(s) mettre dans le dossier bibliotheque,
-  // et lesquels manquent — avant meme de cliquer Install.
-  async function availabilityHint(r){
-    const main = (r.versions || [])[0] || { set: r.set, title: r.title };
-    if (!main.set || !LIBINDEX) return;
-    const romName = main.set + ".rom";
-    if (LIBINDEX.has(romName.toLowerCase())){ plog("✓ " + romName + " found in your library.", "ok"); return; }
-    let core = null;
-    try { core = await resolveCore(ppid((r.platforms || [])[0] || "")); } catch (e) {}
+    if (!SD) return;
+    const pid = ppid((r.platforms || [])[0] || "");
+    const scan = await scanPlatform(pid);
     if (CUR !== r) return;
-    if (core && core.coreId.startsWith("jotego.")){
-      let mraText = null;
-      try { mraText = await fetchMra(main.title); } catch (e) {}
-      if (CUR !== r) return;
-      if (mraText){
-        const zips = mraZipNames(mraText, main);
-        const missing = zips.filter(z => !LIBINDEX.has(z));
-        const list = zips.map(z => z + " " + (LIBINDEX.has(z) ? "✓" : "✗")).join(", ");
-        if (missing.length) plog("Needs in your library: " + list + " — or a ready " + romName + ".", "err");
-        else plog("MAME zip(s) in your library: " + list + " — conversion will run on install.", "ok");
-        return;
-      }
-    }
-    if (core && core.coreId.startsWith("EmDav.CPS3")){
-      const zip = main.set + ".zip";
-      if (LIBINDEX.has(zip.toLowerCase())){ plog("✓ " + zip + " found in your library — CPS-3 packing will run on install.", "ok"); return; }
-      plog("Needs " + romName + " or " + zip + " in your library — ✗ not found.", "err");
-      return;
-    }
-    plog("Needs " + romName + " in your library — ✗ not found.", "err");
-  }
-
+    if (await gameInstalled(r, scan)) plog("\u2713 Installed on the SD card.", "ok");
+  };
   // --- Barre jaune : boutons SD / bibliotheque ---
   // --- Persistance des dossiers choisis (IndexedDB) : apres un reload,
   // reconnexion silencieuse si Chrome a garde la permission, sinon un
@@ -5040,14 +5006,6 @@ window.addEventListener("DOMContentLoaded", () => {
     return !!((srcJson || jsonless) && romOk);
   }
 
-  document.addEventListener("click", async (e) => {
-    if (e.target.id !== "lb2-install" || busy || !CUR) return;
-    busy = true; syncBtn();
-    const cap = errCapture(plog);
-    try { if (!(await install(CUR, cap.log, lbProg))) installFailedPopup(CUR.title, cap.errs); }
-    catch (err) { lbProg.done(); plog("Unexpected error: " + (err && err.message || err), "err"); askAlert(CUR.title + " was not installed.\n\nUnexpected error: " + (err && err.message || err)); }
-    busy = false; syncBtn();
-  });
   // --- Etat d'installation par plateforme (scan mis en cache) ---
   const SCANS = {};
   async function scanPlatform(pid){
