@@ -4111,6 +4111,7 @@ window.addEventListener("DOMContentLoaded", () => {
   .pilot-platinfo{font-size:13px;line-height:1.65;color:var(--text)}
   .pilot-platinfo .pp-ik{color:var(--muted);display:inline-block;min-width:104px}
   .pilot-platinfo button{margin-top:8px;justify-self:start}
+  .pilot-platwarn{border:1px solid #e8a13a;background:rgba(232,161,58,.12);color:var(--text);border-radius:8px;padding:8px 12px;max-width:420px;line-height:1.45}
   .pp-form-2col{grid-template-columns:repeat(2,1fr)}
   #pilot-platimg-top{position:relative;width:280px;max-width:72vw;margin:0;flex:none;border-radius:9px;overflow:hidden;border:1px solid var(--line);background:#0a0a0a}
   #pilot-platimg-top canvas,#pilot-platimg-top img{width:100%;aspect-ratio:521/165;object-fit:cover;display:block}
@@ -5957,7 +5958,7 @@ window.addEventListener("DOMContentLoaded", () => {
       const rows = [["Name", pf.name], ["Category", pf.category], ["Manufacturer", pf.manufacturer], ["Year", pf.year]]
         .filter(([, v]) => v !== undefined && v !== null && v !== "");
       info.innerHTML = rows.map(([k, v]) => '<div><span class="pp-ik">' + k + '</span> ' + esc(String(v)) + "</div>").join("")
-        || '<div class="pp-note">No platform info on the card yet.</div>';
+        || '<div class="pilot-platwarn">⚠ <b>No platform info on the card.</b> The Pocket needs Platforms/' + pid + '.json for this core to work properly — install it below.</div>';
       if (!rows.length){
         const rb = document.createElement("button");
         rb.type = "button"; rb.className = "pilot-rowbtn"; rb.textContent = "⬇ Install platform info";
