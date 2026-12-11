@@ -5042,7 +5042,7 @@ window.addEventListener("DOMContentLoaded", () => {
     const rpid = core ? core.pid : pid;
     const platDir = await getDir(SD, ["Assets", rpid], false);
     if (platDir){
-      const walk = async (dir, depth) => { if (depth > 3) return; for await (const h of dir.values()){ if (h.kind === "file"){ if (h.name.endsWith(".json")) res.jsons.add(h.name); } else if (h.kind === "directory") await walk(h, depth + 1); } };
+      const walk = async (dir, depth) => { if (depth > 3) return; for await (const h of dir.values()){ if (h.kind === "file"){ if (h.name.endsWith(".json") && !h.name.startsWith("._")) res.jsons.add(h.name); } else if (h.kind === "directory") await walk(h, depth + 1); } };
       await walk(platDir, 0);
       const commonDir = await getDir(SD, ["Assets", rpid, "common"], false);
       if (commonDir) for await (const h of commonDir.values()) if (h.kind === "file") res.roms.add(h.name);
@@ -5308,7 +5308,7 @@ window.addEventListener("DOMContentLoaded", () => {
           if (depth > 4) return;
           for await (const h of dir.values()){
             if (h.kind === "directory"){ await walk(h, depth + 1); continue; }
-            if (!h.name.toLowerCase().endsWith(".json")) continue;
+            if (!h.name.toLowerCase().endsWith(".json") || h.name.startsWith("._")) continue;
             jsonCount++;
             try {
               const j = JSON.parse(await (await h.getFile()).text());
@@ -5354,7 +5354,7 @@ window.addEventListener("DOMContentLoaded", () => {
     const d = await getDir(SD, parts, false);
     if (!d) return [];
     const out = [];
-    for await (const e of d.values()) if (e.kind === "file" && e.name.endsWith(".json")) out.push(e.name);
+    for await (const e of d.values()) if (e.kind === "file" && e.name.endsWith(".json") && !e.name.startsWith("._")) out.push(e.name);
     return out;
   }
   async function fileCoreByGenre(dbPid, core, L){
@@ -5688,7 +5688,7 @@ window.addEventListener("DOMContentLoaded", () => {
         if (depth > 3) return;
         for await (const e of dir.values()){
           if (e.kind === "directory"){ if (e.name !== "common") await walk(e, depth + 1); }
-          else if (e.name.endsWith(".json")){
+          else if (e.name.endsWith(".json") && !e.name.startsWith("._")){
             try {
               const inst = (JSON.parse(await (await e.getFile()).text()) || {}).instance || {};
               // Les .sav/.log sont ecrits par le core lui-meme
