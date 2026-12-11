@@ -375,6 +375,7 @@
   #coreview td.cv-date{font-size:13px;color:var(--muted)}
   .cv-inst{display:inline-block;font-size:11px;line-height:1.5;padding:0 7px;border:1px solid var(--accent2);color:var(--accent2);border-radius:10px;white-space:nowrap;vertical-align:2px}
   .cv-inst.upd{border-color:var(--accent);color:var(--accent)}
+  .updflag{background:var(--hl);color:var(--hl-text);font-weight:700;border-radius:5px;padding:1px 7px}
   #cv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(235px,1fr));gap:12px}
   #coreview.cv-large .pimg{width:210px}
   #coreview.cv-large #cv-grid{grid-template-columns:repeat(auto-fill,minmax(340px,1fr))}
@@ -1163,7 +1164,7 @@ function renderCoreHead(){
   if (m.r && m.r !== m.u) meta.push("First released " + fmtDate(m.r));
   const histHtml = (m.hist && m.hist.length) ? `<a href="#" id="cv-histlink">Release history (${m.hist.length})</a><span id="cv-hist" hidden>${m.hist.map(h => `<br>${fmtDate(h.d)} — ${esc(h.v)}`).join("")}</span>` : "";
   const cinst = coreInstall(COREVIEW.pid);
-  if (cinst && cinst.installed) { meta.push("Installed on your card" + (cinst.iv ? " (version " + cinst.iv.replace(/^v/, "") + ")" : "")); if (cinst.upd) meta.push("Update available" + (m.v ? " (" + m.v.replace(/^v/, "") + ")" : "")); }
+  if (cinst && cinst.installed) { meta.push("Installed on your card" + (cinst.iv ? " (version " + cinst.iv.replace(/^v/, "") + ")" : "")); if (cinst.upd) meta.push(`<span class="updflag">⬆ Update available${m.v ? " (" + m.v.replace(/^v/, "") + ")" : ""}</span>`); }
   if (meta.length) parts.push(`<span class="coremeta">${meta.join(" · ")}${histHtml ? " · " + histHtml : ""}</span>`);
   else if (histHtml) parts.push(histHtml);
   const desc = $("listdesc");
@@ -5562,9 +5563,11 @@ window.addEventListener("DOMContentLoaded", () => {
   // Installer une ancienne version depuis la release history
   // (Syl, 2026-12-10) : seuls les fichiers du core sont remplaces,
   // les jeux et JSONs sur la carte restent intacts.
-  async function installCoreVersion(pid, core, version, url){
-    const ans = await askConfirm("Install " + core.coreId + " version " + version + "?\n\nIt replaces the core files on the card. Your games stay as they are.", "Install " + version, false);
-    if (!ans) return;
+  async function installCoreVersion(pid, core, version, url, noConfirm){
+    if (!noConfirm){
+      const ans = await askConfirm("Install " + core.coreId + " version " + version + "?\n\nIt replaces the core files on the card. Your games stay as they are.", "Install " + version, false);
+      if (!ans) return;
+    }
     showBar();
     let files;
     try { files = await unzip(await fetchZipBytes(url, (loaded, total) => barProg.update(total ? loaded / total : null, "Downloading " + core.coreId + " " + version + "… " + fmtMB(loaded) + (total ? " / " + fmtMB(total) : "")))); }
@@ -5687,7 +5690,28 @@ window.addEventListener("DOMContentLoaded", () => {
           refreshCvBtns(); refreshRowStates();
           if (typeof renderCoreHead === "function") renderCoreHead();
         });
-        pill.replaceWith(s, ub);
+        const cinst = (typeof coreInstall === "function") ? coreInstall(pid) : null;
+        if (cinst && cinst.upd){
+          const m = (typeof CORES !== "undefined" && CORES[pid]) || {};
+          const up = document.createElement("button");
+          up.type = "button"; up.className = "pilot-corepill-btn";
+          up.textContent = "⬆ Update" + (m.v ? " to " + m.v.replace(/^v/, "") : "");
+          up.title = "Install the latest " + core.coreId + " release on the SD card";
+          up.addEventListener("click", async () => {
+            up.disabled = true;
+            showBar();
+            const cap = errCapture(batchLog);
+            // installCore saute un core deja present : forcer via la
+            // derniere release connue, comme un downgrade inverse.
+            const rel = core.releases && core.releases[0];
+            if (rel) await installCoreVersion(pid, core, rel.v, rel.url, true);
+            else if (!(await installCore(pid, cap.log, barProg)) && cap.errs.length)
+              askAlert("The core was not updated.\n\n" + cap.errs.join("\n"));
+            refreshCvBtns(); refreshRowStates();
+            if (typeof renderCoreHead === "function") renderCoreHead();
+          });
+          pill.replaceWith(s, up, ub);
+        } else pill.replaceWith(s, ub);
       } else {
         const b = document.createElement("button");
         b.type = "button"; b.className = "pilot-corepill-btn"; b.textContent = "⬇ Install core";
