@@ -6312,6 +6312,25 @@ window.addEventListener("DOMContentLoaded", () => {
       save: async () => {
         if (!pending) return;
         await writeFile(SD, ["Platforms", "_images", pid + ".bin"], pending.bytes);
+        // La liste des cores lit les images du dernier scan
+        // (CARD_BIN_IMGS) : mettre a jour tout de suite, sous le
+        // platform_id reel ET le pid de la base (ils different pour
+        // 47 plateformes, ex. cps3re vs cps3redearth).
+        try {
+          const blob = await decodePlatformBin(pending.bytes.slice().buffer);
+          if (blob){
+            const url = URL.createObjectURL(blob);
+            const keys = [pid.toLowerCase(), dbPid.toLowerCase()];
+            const m = (typeof CORES !== "undefined" && CORES[dbPid]) || null;
+            if (m && m.img) keys.push(m.img.replace(/\.png$/i, "").toLowerCase());
+            for (const k of keys){
+              CARD_BIN_IMGS[k] = url;
+              if (typeof CARD !== "undefined" && CARD && CARD.ts && typeof idbCardImgsPutOne === "function")
+                idbCardImgsPutOne(k, { ts: CARD.ts, v: 3, blob });
+            }
+            if (typeof CVIEW !== "undefined" && CVIEW === "index" && typeof renderCoreIndex === "function") renderCoreIndex();
+          }
+        } catch (e) {}
         if (onChange) onChange();
         collect("✓ Platform image (" + pending.label + ") written to Platforms/_images/" + pid + ".bin.", "ok");
         pending = null;
