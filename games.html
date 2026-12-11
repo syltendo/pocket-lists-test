@@ -5597,7 +5597,8 @@ window.addEventListener("DOMContentLoaded", () => {
           if (!ans) return;
           ub.disabled = true;
           showBar();
-          await uninstallCore(core.coreId, batchLog, ans.checked ? { dbPid: pid, realPid: core.pid || pid } : null);
+          try { await uninstallCore(core.coreId, batchLog, ans.checked ? { dbPid: pid, realPid: core.pid || pid } : null); }
+          catch (e) { batchLog("Could not remove " + core.coreId + ": " + e.message, "err"); askAlert("The core was not removed.\n\n" + e.message); }
           refreshCvBtns(); refreshRowStates();
           if (typeof renderCoreHead === "function") renderCoreHead();
         });
@@ -6385,7 +6386,8 @@ window.addEventListener("DOMContentLoaded", () => {
     if (!ans) return;
     if (b._ub) b._ub.disabled = true;
     showBar();
-    await uninstallCore(core.coreId, batchLog, ans.checked ? { dbPid: pid, realPid: core.pid || pid } : null);
+    try { await uninstallCore(core.coreId, batchLog, ans.checked ? { dbPid: pid, realPid: core.pid || pid } : null); }
+    catch (e) { batchLog("Could not remove " + core.coreId + ": " + e.message, "err"); askAlert("The core was not removed.\n\n" + e.message); }
     refreshCvBtns(); refreshRowStates();
     if (b._ub) b._ub.disabled = false;
   }
