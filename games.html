@@ -5958,6 +5958,33 @@ window.addEventListener("DOMContentLoaded", () => {
         .filter(([, v]) => v !== undefined && v !== null && v !== "");
       info.innerHTML = rows.map(([k, v]) => '<div><span class="pp-ik">' + k + '</span> ' + esc(String(v)) + "</div>").join("")
         || '<div class="pp-note">No platform info on the card yet.</div>';
+      if (!rows.length){
+        const rb = document.createElement("button");
+        rb.type = "button"; rb.className = "pilot-rowbtn"; rb.textContent = "⬇ Install platform info";
+        rb.title = "Write Platforms/" + pid + ".json from the " + core.coreId + " release";
+        rb.addEventListener("click", async () => {
+          rb.disabled = true;
+          try {
+            const files = await unzip(await fetchZipBytes(core.url, null));
+            const want = ("platforms/" + pid + ".json").toLowerCase();
+            let hit = null;
+            for (const [name, data] of files)
+              if (name.replace(/\\/g, "/").toLowerCase() === want) hit = data;
+            if (!hit){
+              const label = ((typeof CORES !== "undefined" && CORES[dbPid]) || {}).label || pid;
+              hit = new TextEncoder().encode(JSON.stringify({ platform: { name: label, category: "Arcade" } }, null, 2));
+            }
+            await writeFile(SD, ["Platforms", pid + ".json"], hit);
+            batchLog("✓ Platform info installed to Platforms/" + pid + ".json.", "ok");
+            renderTopPlatImg(dbPid, core);
+          } catch (e) {
+            batchLog("Could not install platform info: " + e.message, "err");
+            askAlert("Platform info was not installed.\n\n" + e.message);
+            rb.disabled = false;
+          }
+        });
+        info.appendChild(rb);
+      }
       wrapTop.appendChild(info);
     }
   }
