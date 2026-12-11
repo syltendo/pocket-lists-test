@@ -5304,7 +5304,8 @@ window.addEventListener("DOMContentLoaded", () => {
         };
         await walk(coreAssets, 0);
         const platDir = await getDir(SD, ["Assets", rpid], false);
-        if (platDir) await platDir.removeEntry(coreId, { recursive: true });
+        if (platDir && await getDir(SD, ["Assets", rpid, coreId], false))
+          await platDir.removeEntry(coreId, { recursive: true });
       }
       let romCount = 0;
       const commonDir = await getDir(SD, ["Assets", rpid, "common"], false);
