@@ -1157,6 +1157,7 @@ function renderCoreHead(){
   else if (ADMIN_MODE) parts.push(`<button type="button" class="adminbtn" id="cv-descedit">✎ Add a description…</button>`);
   const meta = [];
   if (e.authors.length) meta.push(`by ${e.authors.map(a => `<a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.name)}</a>`).join(", ")}`);
+  if (m.fund && m.fund.length) meta.push(`<span class="fundlinks">♥ Support: ${m.fund.map(f => `<a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.label)}</a>`).join(" · ")}</span>`);
   if (m.v && /^v?\d+\.\d+/.test(m.v)) meta.push("Version " + m.v.replace(/^v/, ""));
   if (m.u) meta.push("Updated " + fmtDate(m.u));
   if (m.r && m.r !== m.u) meta.push("First released " + fmtDate(m.r));
@@ -2844,7 +2845,7 @@ function refreshCardUI(){
   btn.textContent = has ? "Rescan my SD card…" : "Scan my SD card…";
   st.innerHTML = has
     ? `<b>${CARD.games.length}</b> game${CARD.games.length === 1 ? "" : "s"} on your card${cardCores() ? ` · <b>${Object.keys(cardCores()).length}</b> cores detected` : ""}${CARD.imgs ? ` · <b>${CARD.imgs}</b> platform image${CARD.imgs === 1 ? "" : "s"} from your card` : ""} · scanned ${new Date(CARD.ts).toLocaleDateString()} · <button type="button" id="cardforget">forget</button>`
-    : "See which games are already on your Pocket SD card. Read-only: file names and platform images are read locally. Nothing is uploaded or changed.";
+    : "Pick your Pocket SD card to see which games are on it — and install cores and games from your own ROM library. Everything happens locally in your browser: nothing is uploaded, and the card is only changed when you install or remove something.";
   const f = $("cardforget");
   if (f) f.addEventListener("click", () => {
     CARD = null; CARDSET = new Set();
