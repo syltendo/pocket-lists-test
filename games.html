@@ -4434,8 +4434,13 @@ window.addEventListener("DOMContentLoaded", () => {
     // partage NFS/SMB peut renvoyer une erreur transitoire (rapport
     // Discord, Chrome Linux) sans que le dossier ait disparu.
     const probeFails = { sd: 0, lib: 0 };
+    let probing = false;
     const probeFolders = async () => {
-      if (busy) return;
+      if (busy || probing) return;
+      probing = true;
+      try { await probeOnce(); } finally { probing = false; }
+    };
+    const probeOnce = async () => {
       if (SD){
         try { await SD.values().next(); probeFails.sd = 0; }
         catch (e) {
