@@ -4249,7 +4249,7 @@ window.addEventListener("DOMContentLoaded", () => {
     const pid = ppid((r.platforms || [])[0] || "");
     const scan = await scanPlatform(pid);
     if (CUR !== r) return;
-    if (await gameInstalled(r, scan)) plog("\u2713 Installed on the SD card.", "ok");
+    if (await gameInstalled(r, scan)) plog("\u2713 Installed", "ok");
   };
   // --- Barre jaune : boutons SD / bibliotheque ---
   // --- Persistance des dossiers choisis (IndexedDB) : apres un reload,
