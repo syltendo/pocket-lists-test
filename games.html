@@ -4458,6 +4458,14 @@ window.addEventListener("DOMContentLoaded", () => {
     if (!window.showDirectoryPicker){ sdB.disabled = true; libB.disabled = true; rescanB.disabled = true; st.textContent = "Chrome or Edge required"; }
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", wireBanner); else wireBanner();
+  // Avertissement experimental a l'ouverture (Syl, 2026-12-10).
+  (async () => {
+    try { if (localStorage.getItem("padb_pilot_warned")) return; } catch (e) {}
+    const ans = await askConfirmCheck(
+      "⚠ Experimental feature\n\nInstalling cores and games on your SD card from this site is experimental. It writes to the card you pick, so keep a backup of it, and use a test card if you can.\n\nNo ROMs are provided: games install from your own library, converted locally in your browser.",
+      "Got it", false, "Don't show this again");
+    if (ans && ans.checked) try { localStorage.setItem("padb_pilot_warned", "1"); } catch (e) {}
+  })();
 
   // --- File System Access helpers ---
   async function getDir(root, parts, create){
