@@ -5064,7 +5064,7 @@ window.addEventListener("DOMContentLoaded", () => {
     const L = logFn || plog;
     const dbPid = ppid((g.platforms || [])[0] || "");
     const main = (g.versions || [])[0] || { set: g.set, title: g.title };
-    const romName = main.set + ".rom";
+    const romName = main.set ? main.set + ".rom" : null;
     L("— Installing " + g.title + " (" + dbPid + ") —");
     let core = await resolveCore(dbPid);
     if (!core){ L("No downloadable core in the openFPGA Library for platform " + dbPid + ".", "err"); return false; }
@@ -5235,7 +5235,7 @@ window.addEventListener("DOMContentLoaded", () => {
           else L("Write verification failed: " + size + " vs " + bytes.length + " bytes.", "err");
         }
       }
-      else if (!found) L("ROM not found in your library — add " + romName + " to your library folder and retry (the core is already installed).", "err");
+      else if (!found) L(romName ? "ROM not found in your library — add " + romName + " to your library folder and retry (the core is already installed)." : "This game needs its ready-made ROM folder in common/ — the site cannot build it from a MAME zip.", "err");
       else {
         const file = await found.getFile();
         if (prog) prog.update(null, "Copying " + romName + " (" + fmtMB(file.size) + ")…");
