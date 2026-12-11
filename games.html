@@ -4125,6 +4125,10 @@ window.addEventListener("DOMContentLoaded", () => {
   .ask-check input{margin-top:2px;flex:none}
   .ask-actions .ask-ok{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
   .ask-actions .ask-ok.danger{background:#c0392b;border-color:#c0392b}
+  .pp-btnrow .pp-orgbtn{font:inherit;font-size:13.5px;font-weight:600;padding:8px 16px;border-radius:8px;border:1px solid var(--accent);background:transparent;color:var(--accent);cursor:pointer}
+  .pp-btnrow .pp-orgbtn.primary{background:var(--accent);color:#fff}
+  .pp-btnrow .pp-orgbtn:hover:not(:disabled){filter:brightness(1.12)}
+  .pp-btnrow .pp-orgbtn:disabled{opacity:.4;cursor:default}
   .ask-actions .pilot-imgpop-done{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
   #pilot-coreopts .pp-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
   #pilot-coreopts .pp-actions button{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font:inherit;font-size:13.5px;cursor:pointer}
@@ -5410,12 +5414,12 @@ window.addEventListener("DOMContentLoaded", () => {
       const row = document.createElement("div");
       row.className = "pp-btnrow";
       const fileBtn = document.createElement("button");
-      fileBtn.type = "button";
+      fileBtn.type = "button"; fileBtn.className = "pp-orgbtn primary";
       fileBtn.textContent = "📁 Sort into genre folders";
       fileBtn.disabled = !root.length;
       fileBtn.addEventListener("click", async () => { fileBtn.disabled = true; await fileCoreByGenre(dbPid, core, pop.collect); await render(); });
       const backBtn = document.createElement("button");
-      backBtn.type = "button";
+      backBtn.type = "button"; backBtn.className = "pp-orgbtn";
       backBtn.textContent = "↩ Restore original layout";
       backBtn.disabled = !filed;
       backBtn.addEventListener("click", async () => { backBtn.disabled = true; await unfileCore(dbPid, core, pop.collect); await render(); });
