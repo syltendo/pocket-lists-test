@@ -4102,7 +4102,7 @@ window.addEventListener("DOMContentLoaded", () => {
   .pilot-corepill-btn:disabled{opacity:.5;cursor:default}
   .pilot-corepill-inst{display:inline-block;font-size:12.5px;font-weight:600;color:#3fb68b;margin-left:8px;vertical-align:3px;white-space:nowrap}
   .pilot-corepill-uninstall{font:inherit;font-size:12.5px;padding:4px 12px;border-radius:7px;border:1px solid var(--line);background:var(--panel2);color:var(--text);cursor:pointer;margin-left:8px;vertical-align:3px;white-space:nowrap}
-  .pilot-corepill-uninstall:hover:not(:disabled){border-color:#ff6b6b;color:#ff6b6b}
+  .pilot-corepill-uninstall:hover:not(:disabled),.pilot-cvuninstall:hover:not(:disabled){border-color:#ff6b6b;color:#ff6b6b}
   .pilot-corepill-uninstall:disabled{opacity:.5;cursor:default}
   #pilot-platimg-top{position:relative;width:260px;max-width:72vw;margin:2px 0 10px;border-radius:9px;overflow:hidden;border:1px solid var(--line);background:#0a0a0a}
   #pilot-platimg-top canvas,#pilot-platimg-top img{width:100%;aspect-ratio:521/165;object-fit:cover;display:block}
@@ -6198,8 +6198,11 @@ window.addEventListener("DOMContentLoaded", () => {
       b.type = "button"; b.className = "pilot-rowbtn"; b.dataset.pid = pid; b.textContent = "…";
       b.addEventListener("click", () => cvAction(pid, b));
       const lab = document.createElement("span"); lab.className = "pilot-installed"; lab.textContent = "✓ Core installed"; lab.style.display = "none";
-      b._lab = lab;
-      box.appendChild(b); box.appendChild(lab);
+      const ub = document.createElement("button");
+      ub.type = "button"; ub.className = "pilot-rowbtn pilot-cvuninstall"; ub.textContent = "Uninstall"; ub.style.display = "none";
+      ub.addEventListener("click", () => cvUninstall(pid, b));
+      b._lab = lab; b._ub = ub;
+      box.appendChild(b); box.appendChild(lab); box.appendChild(ub);
       titleTd.appendChild(box);
       updateCvBtn(pid, b);
     }
@@ -6211,8 +6214,11 @@ window.addEventListener("DOMContentLoaded", () => {
       b.type = "button"; b.className = "pilot-rowbtn"; b.dataset.pid = pid; b.textContent = "…";
       b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); cvAction(pid, b); });
       const lab = document.createElement("span"); lab.className = "pilot-installed"; lab.textContent = "✓ Core installed"; lab.style.display = "none";
-      b._lab = lab;
-      box.appendChild(b); box.appendChild(lab);
+      const ub = document.createElement("button");
+      ub.type = "button"; ub.className = "pilot-rowbtn pilot-cvuninstall"; ub.textContent = "Uninstall"; ub.style.display = "none";
+      ub.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); cvUninstall(pid, b); });
+      b._lab = lab; b._ub = ub;
+      box.appendChild(b); box.appendChild(lab); box.appendChild(ub);
       card.appendChild(box);
       updateCvBtn(pid, b);
     }
@@ -6220,21 +6226,39 @@ window.addEventListener("DOMContentLoaded", () => {
   async function updateCvBtn(pid, b){
     const core = await resolveCore(pid);
     const lab = b._lab;
-    if (!core){ b.textContent = "—"; b.disabled = true; b.title = "No downloadable core in the Library"; b.style.display = ""; b.dataset.inst = ""; if (lab) lab.style.display = "none"; return; }
-    if (!SD){ b.textContent = "⬇ Install core"; b.disabled = true; b.style.display = ""; b.dataset.inst = ""; if (lab) lab.style.display = "none"; return; }
+    if (!core){ b.textContent = "—"; b.disabled = true; b.title = "No downloadable core in the Library"; b.style.display = ""; b.dataset.inst = ""; if (lab) lab.style.display = "none"; if (b._ub) b._ub.style.display = "none"; return; }
+    if (!SD){ b.textContent = "⬇ Install core"; b.disabled = true; b.style.display = ""; b.dataset.inst = ""; if (lab) lab.style.display = "none"; if (b._ub) b._ub.style.display = "none"; return; }
     const inst = await coreState(core.coreId);
     b.dataset.inst = inst ? "1" : "";
     if (inst){
       b.style.display = "none";
       if (lab) lab.style.display = "";
+      if (b._ub){ b._ub.style.display = ""; b._ub.title = "Remove " + core.coreId + " from the SD card"; }
     } else {
       b.textContent = "⬇ Install core";
       b.disabled = false;
       b.style.display = "";
       if (lab) lab.style.display = "none";
+      if (b._ub) b._ub.style.display = "none";
     }
   }
   function refreshCvBtns(){ document.querySelectorAll(".pilot-rowbtn[data-pid]").forEach(b => updateCvBtn(b.dataset.pid, b)); }
+  async function cvUninstall(pid, b){
+    if (!SD) return;
+    const core = await resolveCore(pid);
+    if (!core) return;
+    const shared = sharedCoresFor(core.pid || pid).filter(x => x !== core.coreId);
+    const ans = await askConfirmCheck(
+      "Remove the core " + core.coreId + "?" + (shared.length ? "\n\nIts platform is shared with " + shared.join(" and ") + " — the ROMs in common/ serve those cores too." : ""),
+      "Remove core", true,
+      "Also delete its game JSONs and ROMs (Assets/" + (core.pid || pid) + "/)");
+    if (!ans) return;
+    if (b._ub) b._ub.disabled = true;
+    showBar();
+    await uninstallCore(core.coreId, batchLog, ans.checked ? { dbPid: pid, realPid: core.pid || pid } : null);
+    refreshCvBtns(); refreshRowStates();
+    if (b._ub) b._ub.disabled = false;
+  }
   async function cvAction(pid, b){
     if (!SD){ askAlert("Pick the SD card in the sidebar first."); return; }
     const core = await resolveCore(pid);
