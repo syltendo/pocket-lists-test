@@ -5735,12 +5735,7 @@ window.addEventListener("DOMContentLoaded", () => {
       intro.className = "pp-note";
       intro.textContent = "Game JSONs live in Assets/" + pid + "/" + coreId + "/. Sorting into genre folders moves the main games into genre folders inside that folder; _alternatives always stays at its root.";
       pop.body.appendChild(intro);
-      if (filed){
-        const n = document.createElement("div");
-        n.className = "pp-note";
-        n.textContent = filed + " game(s) already filed in genre folders.";
-        pop.body.appendChild(n);
-      }
+
       if (alts){
         const n = document.createElement("div");
         n.className = "pp-note";
@@ -5800,6 +5795,12 @@ window.addEventListener("DOMContentLoaded", () => {
       backBtn.addEventListener("click", async () => { backBtn.disabled = true; await unfileCore(dbPid, core, pop.collect); await render(); });
       row.append(fileBtn, backBtn);
       pop.body.appendChild(row);
+      if (filed){
+        const n = document.createElement("div");
+        n.className = "pp-note";
+        n.textContent = filed + " game(s) already filed in genre folders.";
+        pop.body.appendChild(n);
+      }
     };
     await render();
   }
