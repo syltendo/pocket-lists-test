@@ -5455,7 +5455,7 @@ window.addEventListener("DOMContentLoaded", () => {
     if (jsonThere && romThere) return true;
     const neoThere = scan.neofiles && Object.keys(scan.neofiles).some(n => {
       const stem = norm(n.replace(/\.(neo|mlz)$/i, ""));
-      return sets.some(s => n === (s + ".neo").toLowerCase() || n === (s + ".mlz").toLowerCase()) || titles.some(t => stem === norm(t));
+      return sets.some(s => n === (s + ".neo").toLowerCase() || n === (s + ".mlz").toLowerCase()) || titles.some(t => stem.startsWith(norm(t)) && !/^[0-9x]/.test(stem.slice(norm(t).length)));
     });
     return !!neoThere;
   }
