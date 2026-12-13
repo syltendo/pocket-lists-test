@@ -5661,6 +5661,8 @@ window.addEventListener("DOMContentLoaded", () => {
     if (!LIB){ askAlert("Pick your ROM library in the sidebar first."); return; }
     const main = (g.versions || [])[0] || { set: g.set, title: g.title };
     btn.disabled = true;
+    showBar();
+    plog("— Installing " + g.title + " (.neo) —");
     try {
       const hit = await findNeoFile(g);
       if (hit){
