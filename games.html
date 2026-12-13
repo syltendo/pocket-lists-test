@@ -5675,6 +5675,9 @@ window.addEventListener("DOMContentLoaded", () => {
         return;
       }
       askAlert("No " + (main.set || main.title) + ".neo or .mlz file found in your ROM library.");
+    } catch (e) {
+      plog("Neo install failed: " + e.message, "err");
+      askAlert(g.title + " was not installed.\n\n" + e.message);
     } finally { btn.disabled = false; }
   }
   async function removeNeoOnly(g, btn){
