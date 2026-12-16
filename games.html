@@ -430,7 +430,7 @@
   
   .cv-card .cv-name{font-weight:600}
   .cv-card .cv-sub{color:var(--muted);font-size:12.5px;margin-top:2px}
-  /* TEST prototype ?coresbatch=1 : accordeons + batch dans le tableau Cores */
+  /* Cores accordions + batch (Syl, 2026-12-16) */
   body.coresbatch #cv-body thead th{top:53px} /* 1px under the 54px toolbar: seals the sub-pixel seam */
   body.coresbatch tr.cb-group td{position:sticky;top:calc(var(--cb-sticky-top,88px) - 2px);z-index:29;background:var(--panel2);font-weight:600;padding:8px 10px;border-top:2px solid var(--line);box-shadow:0 1px 0 var(--line)}
   body.coresbatch .cb-gridgroup{margin:0;padding:0}
@@ -1122,7 +1122,7 @@ function askConfirmCheck(message, okLabel, danger, checkLabel){
   });
 }
 // Popup maison avec champ texte (Syl, 2026-12-16) : remplace prompt()
-// pour renommer une categorie dans le prototype coresbatch.
+// pour renommer une categorie dans le tableau Cores.
 function askText(message, initialValue, okLabel){
   return new Promise(resolve => {
     if (!document.getElementById("ask-style")){
@@ -1390,14 +1390,13 @@ let CV_COLS = { img: true, author: true, games: true, version: true, updated: tr
 let CV_IMGSIZE = "s";
 try { const s = JSON.parse(localStorage.getItem("padb_cv") || "null"); if (s) { if (s.view === "grid" || s.view === "table") CV_VIEW = s.view; if (s.cols) CV_COLS = { ...CV_COLS, ...s.cols }; if (s.imgsize === "l" || s.imgsize === "s") CV_IMGSIZE = s.imgsize; } } catch (e) {}
 function cvSavePrefs(){ try { localStorage.setItem("padb_cv", JSON.stringify({ view: CV_VIEW, cols: CV_COLS, imgsize: CV_IMGSIZE })); } catch (e) {} }
-// ===== TEST prototype ?coresbatch=1 (Syl, 2026-12-16) : tableau Cores
+// ===== Cores accordions + batch (Syl, 2026-12-16) : tableau Cores
 // en accordeons selon le Sort by, categories de plateforme renommables,
-// core deplacable de categorie, selection + actions batch. Test only.
-const CORESBATCH = new URLSearchParams(location.search).has("coresbatch");
+// core deplacable de categorie, selection + actions batch.
 let CB_PLAT = null, CB_PLAT_LOADING = false, CB_SELECT_MODE = false;
 const CB_COLLAPSED = new Set(), CB_SELECTED = new Set();
 let CB_GROUPS = {};
-if (CORESBATCH){ try { const _cvp = JSON.parse(localStorage.getItem("padb_cv") || "null"); if (!_cvp || (_cvp.view !== "grid" && _cvp.view !== "table")) CV_VIEW = "table"; } catch (e) { CV_VIEW = "table"; } CV_SORT = { k: "category", d: 1 }; document.body.classList.add("coresbatch"); }
+{ try { const _cvp = JSON.parse(localStorage.getItem("padb_cv") || "null"); if (!_cvp || (_cvp.view !== "grid" && _cvp.view !== "table")) CV_VIEW = "table"; } catch (e) { CV_VIEW = "table"; } CV_SORT = { k: "category", d: 1 }; document.body.classList.add("coresbatch"); }
 function cbOverrides(){ try { return JSON.parse(localStorage.getItem("padb_cb_cat") || "{}"); } catch (e) { return {}; } }
 function cbSetOverride(pid, cat){
   const o = cbOverrides();
@@ -1425,7 +1424,7 @@ function cbField(e, field){
 function cbCategory(e){ return cbField(e, "category"); }
 function cbManufacturer(e){ return cbField(e, "manufacturer") || "Unknown manufacturer"; }
 async function cbLoadPlat(){
-  if (!CORESBATCH || CB_PLAT || CB_PLAT_LOADING || typeof window.pilotPlatInfo !== "function") return;
+  if (CB_PLAT || CB_PLAT_LOADING || typeof window.pilotPlatInfo !== "function") return;
   CB_PLAT_LOADING = true;
   try { const m = await window.pilotPlatInfo(); if (m){ CB_PLAT = m; if (CVIEW === "index") renderCoreIndex(); } } catch (e) {}
   CB_PLAT_LOADING = false;
@@ -1446,19 +1445,16 @@ function cbGroupKey(e){
   }
 }
 function cbSyncStickyTop(){
-  if (!CORESBATCH) return;
   const tb = $("cv-toolbar"), th = document.querySelector("#cv-body thead th");
   if (!tb) return;
   const headH = th && getComputedStyle(th).position === "sticky" ? th.getBoundingClientRect().height : 0;
   document.documentElement.style.setProperty("--cb-sticky-top", (tb.getBoundingClientRect().height + headH) + "px");
 }
 function cbRescueSortSel(){   // keep the real Sort by select alive across cv-body re-renders
-  if (!CORESBATCH) return;
   const sel = $("cv-sortsel"), tb = $("cv-toolbar");
   if (sel && tb && sel.closest("#cv-body")) tb.appendChild(sel);
 }
 function cbPlaceSortSel(){
-  if (!CORESBATCH) return;
   const sel = $("cv-sortsel"), slot = document.querySelector("#cv-body .cb-sortslot");
   if (sel && slot) slot.appendChild(sel);
 }
@@ -1470,7 +1466,6 @@ function cbSyncSelectButton(btn){
   btn.textContent = CB_SELECT_MODE ? "Done" : "Select";
 }
 function cbPlaceGridControls(){   // grid only: Select + Sort by in the toolbar, just left of search (Syl, 2026-12-16)
-  if (!CORESBATCH) return;
   const tb = $("cv-toolbar"), q = $("cv-qwrap"), sel = $("cv-sortsel");
   if (!tb || !q) return;
   let btn = $("cb-selectbtn");
@@ -1486,7 +1481,7 @@ function cbRemoveToolbarSelect(){
 function cbSyncBar(){
   const bar = $("cb-bar"); if (!bar) return;
   const n = CB_SELECTED.size;
-  bar.hidden = !CORESBATCH || n === 0;
+  bar.hidden = n === 0;
   const c = $("cb-selcount"); if (c) c.textContent = n + " core" + (n === 1 ? "" : "s") + " selected";
   bar.querySelectorAll("[data-cb-action]").forEach(b => { b.disabled = n === 0; });
   const sel = $("cb-movecat");
@@ -1560,11 +1555,9 @@ function ensureCoreShell(){
   $("coreview").innerHTML = `
   <div id="cv-main">
   <div id="cv-chips"></div>
-  <div id="cv-toolbar"><button id="cv-sbtoggle" type="button" title="Hide filters" aria-label="Hide filters" aria-expanded="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9.5" y1="4" x2="9.5" y2="20"/></svg></button><div class="titleswitch secswitch-toolbar" role="group" aria-label="Site section"><button type="button" data-sec="games">Games</button><button type="button" data-sec="cores" class="on">Cores</button></div><select id="cv-sortsel" title="Sort by"><option value="" disabled>Sort by…</option><option value="created">Added</option><option value="updated">Updated</option><option value="platform">Name</option><option value="category" hidden>Category</option><option value="manufacturer" hidden>Manufacturer</option><option value="author" hidden>Author</option><option value="games" hidden>Games</option></select><span id="cv-count" class="count"></span><span id="cv-qwrap"><button id="cv-qbtn" type="button" title="Search" aria-label="Search" aria-expanded="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="21" y2="21"/></svg></button><span id="cv-qpop"><input type="search" id="cv-q" placeholder="Search cores or authors\u2026" aria-label="Search cores"></span></span><div class="viewswitch" role="group" aria-label="View mode"><button type="button" data-cvview="table" title="Table view" aria-label="Table view"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="9.5" x2="21" y2="9.5"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="9.5" x2="9" y2="20"/></svg></button><button type="button" data-cvview="grid" title="Grid view" aria-label="Grid view"><svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg></button></div><span class="setwrap"><button id="cv-setbtn" type="button" title="Display settings" aria-label="Display settings"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button><div id="cv-setpanel" hidden><h4>Columns</h4><label><input type="checkbox" data-ccol="img"> Platform image</label><div class="titleswitch" id="cv-imgswitch" style="margin:2px 0 8px" role="group" aria-label="Platform image size"><button type="button" data-cvimg="s" class="on">Small</button><button type="button" data-cvimg="l">Large</button></div><label><input type="checkbox" data-ccol="author"> Author</label><label><input type="checkbox" data-ccol="games"> Games</label><label><input type="checkbox" data-ccol="version"> Version</label><label><input type="checkbox" data-ccol="updated"> Updated</label><label><input type="checkbox" data-ccol="created"> Created</label></div></span></div>
+  <div id="cv-toolbar"><button id="cv-sbtoggle" type="button" title="Hide filters" aria-label="Hide filters" aria-expanded="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9.5" y1="4" x2="9.5" y2="20"/></svg></button><div class="titleswitch secswitch-toolbar" role="group" aria-label="Site section"><button type="button" data-sec="games">Games</button><button type="button" data-sec="cores" class="on">Cores</button></div><select id="cv-sortsel" title="Sort by"><option value="" disabled>Sort by…</option><option value="created">Added</option><option value="updated">Updated</option><option value="platform">Name</option><option value="category">Category</option><option value="manufacturer">Manufacturer</option><option value="author">Author</option><option value="games">Games</option></select><span id="cv-count" class="count"></span><span id="cv-qwrap"><button id="cv-qbtn" type="button" title="Search" aria-label="Search" aria-expanded="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="21" y2="21"/></svg></button><span id="cv-qpop"><input type="search" id="cv-q" placeholder="Search cores or authors\u2026" aria-label="Search cores"></span></span><div class="viewswitch" role="group" aria-label="View mode"><button type="button" data-cvview="table" title="Table view" aria-label="Table view"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="9.5" x2="21" y2="9.5"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="9.5" x2="9" y2="20"/></svg></button><button type="button" data-cvview="grid" title="Grid view" aria-label="Grid view"><svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg></button></div><span class="setwrap"><button id="cv-setbtn" type="button" title="Display settings" aria-label="Display settings"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button><div id="cv-setpanel" hidden><h4>Columns</h4><label><input type="checkbox" data-ccol="img"> Platform image</label><div class="titleswitch" id="cv-imgswitch" style="margin:2px 0 8px" role="group" aria-label="Platform image size"><button type="button" data-cvimg="s" class="on">Small</button><button type="button" data-cvimg="l">Large</button></div><label><input type="checkbox" data-ccol="author"> Author</label><label><input type="checkbox" data-ccol="games"> Games</label><label><input type="checkbox" data-ccol="version"> Version</label><label><input type="checkbox" data-ccol="updated"> Updated</label><label><input type="checkbox" data-ccol="created"> Created</label></div></span></div>
   <div id="cv-body"></div><div id="cb-bar" hidden><span id="cb-selcount"></span><select id="cb-movecat" title="Target category" aria-label="Target category"></select><button type="button" data-cb-action="move">Move to category</button><button type="button" data-cb-action="install">\u2b07 Install</button><button type="button" data-cb-action="uninstall" class="cb-danger">Uninstall</button><button type="button" id="cb-clear">Clear</button></div>
   </div>`;
-  if (CORESBATCH){
-    document.querySelectorAll('#cv-sortsel option[value="category"],#cv-sortsel option[value="manufacturer"],#cv-sortsel option[value="author"],#cv-sortsel option[value="games"]').forEach(o => { o.hidden = false; });
     window.addEventListener("resize", cbSyncStickyTop);
     $("coreview").addEventListener("click", async e => {
       const _cc = e.target.closest(".cv-card .cb-check");
@@ -1597,7 +1590,6 @@ function ensureCoreShell(){
       const gchk = e.target.closest(".cb-groupcheck");
       if (gchk){ document.querySelectorAll('.cb-check[data-group="' + CSS.escape(gchk.dataset.group) + '"]').forEach(b => { b.checked = gchk.checked; gchk.checked ? CB_SELECTED.add(b.dataset.pid) : CB_SELECTED.delete(b.dataset.pid); }); cbSyncBar(); return; }
     });
-  }
   $("cv-q").addEventListener("input", ev => { CV_QUERY = ev.target.value; renderCoreIndex(); refreshCvQBtn(); });
   $("coreview").addEventListener("click", e => {
     const el = e.target.closest("[data-author]");
@@ -1645,12 +1637,12 @@ function authorLinks(authors){
 function renderCoreIndex(){
   CVIEW = "index";
   ensureCoreShell();
-  document.body.classList.toggle("cb-gridmode", CORESBATCH && CV_VIEW === "grid");
+  document.body.classList.toggle("cb-gridmode", CV_VIEW === "grid");
   cbRescueSortSel();
   syncFilterUI();
   const _ss = $("cv-sortsel"); if (_ss) _ss.value = ["created", "updated", "platform", "category", "manufacturer", "author", "games"].includes(CV_SORT.k) ? CV_SORT.k : "";
   let infos = cvSideFiltered(cvFiltered([...coreInfoMap().values()]));
-  if (CORESBATCH) cbLoadPlat();
+  cbLoadPlat();
   const k = CV_SORT.k, d = CV_SORT.d;
   infos.sort((a, b) => {
     let va, vb;
@@ -1671,7 +1663,7 @@ function renderCoreIndex(){
   document.querySelectorAll("#cv-imgswitch [data-cvimg]").forEach(b => b.classList.toggle("on", b.dataset.cvimg === CV_IMGSIZE));
   $("coreview").classList.toggle("cv-large", CV_IMGSIZE === "l");
   const arrow = key => CV_SORT.k === key ? ` <span class="arr">${CV_SORT.d === 1 ? "\u25b2" : "\u25bc"}</span>` : "";
-  if (CV_VIEW === "grid" && CORESBATCH) {
+  if (CV_VIEW === "grid") {
     const flat = CV_SORT.k === "platform";   // Sort by Name : grille plate, pas d'accordeons par lettre (Syl, 2026-12-16)
     const groups = new Map();
     if (!flat) for (const e of infos){ const g = cbGroupKey(e); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(e); }
@@ -1692,9 +1684,7 @@ function renderCoreIndex(){
     });
     cbSyncStickyTop();
     cbSyncBar();
-  } else if (CV_VIEW === "grid") {
-    $("cv-body").innerHTML = `<div id="cv-grid" class="cv-grid">${infos.map(e => { const m = CORES[e.pid] || {}; const parts = []; if (CV_COLS.games) parts.push(`${e._fg ?? e.games} game${(e._fg ?? e.games) === 1 ? "" : "s"}`); if (CV_COLS.version && m.v && /^v?\d+\.\d+/.test(m.v)) parts.push("v" + esc(m.v.replace(/^v/, ""))); if (CV_COLS.updated && m.u) parts.push(fmtDate(m.u)); return `<a class="cv-card" href="#c=${encodeURIComponent(e.pid)}">${CV_COLS.img ? `<img src="${cardImgSrc(e.pid, m)}" alt="" loading="lazy">` : ""}<div class="cv-name">${esc(e.platform)}${e.patreon ? " " + LOCK_ICO : ""}</div>${CV_COLS.author ? `<div class="cv-sub">${authorLinks(e.authors)}</div>` : ""}${parts.length ? `<div class="cv-sub">${parts.join(" \u00b7 ")}</div>` : ""}</a>`; }).join("")}</div>`;
-  } else if (CORESBATCH) {
+  } else {
     const hide = Object.keys(CV_COLS).filter(c => !CV_COLS[c]).map(c => "cv-h-" + c).join(" ");
     const flat = CV_SORT.k === "platform";   // Sort by Name : tableau plat, pas d'accordeons par lettre (Syl, 2026-12-16)
     const groups = new Map();
@@ -1725,20 +1715,11 @@ function renderCoreIndex(){
     }));
     cbSyncStickyTop();
     cbSyncBar();
-  } else {
-    const hide = Object.keys(CV_COLS).filter(c => !CV_COLS[c]).map(c => "cv-h-" + c).join(" ");
-    $("cv-body").innerHTML = `<div class="tablewrap"><table class="${hide}"><thead><tr><th class="c-snap"></th><th class="sortable" data-cvs="platform">Core${arrow("platform")}</th><th class="sortable" data-cvs="author">Author${arrow("author")}</th><th class="sortable" data-cvs="games">Games${arrow("games")}</th><th>Version</th><th class="sortable" data-cvs="updated">Updated${arrow("updated")}</th><th class="sortable" data-cvs="created">Created${arrow("created")}</th></tr></thead>
-    <tbody>${infos.map(e => { const m = CORES[e.pid] || {}; return `<tr><td class="snapcell"><a href="#c=${encodeURIComponent(e.pid)}"><img class="pimg" src="${cardImgSrc(e.pid, m)}" alt="" loading="lazy"></a></td><td class="title"><a href="#c=${encodeURIComponent(e.pid)}">${esc(e.platform)}</a>${e.patreon ? " " + LOCK_ICO : ""}</td><td>${authorLinks(e.authors)}</td><td>${e._fg ?? e.games}</td><td>${esc(verLabel(m.v))}</td><td class="cv-date">${m.u ? fmtDate(m.u) : "\u2014"}</td><td class="cv-date">${m.r ? fmtDate(m.r) : "\u2014"}</td></tr>`; }).join("")}</tbody></table></div>`;
-    document.querySelectorAll("#cv-body th[data-cvs]").forEach(th => th.addEventListener("click", () => {
-      const key = th.dataset.cvs;
-      if (CV_SORT.k === key) CV_SORT.d = -CV_SORT.d; else CV_SORT = { k: key, d: (key === "platform" || key === "author") ? 1 : -1 };
-      renderCoreIndex();
-    }));
   }
   $("listhead").hidden = true;   // index des cores : pas d'en-tete de liste/core, le selecteur Games/Cores doit rester visible
   showCoreUI();
   syncSecSwitch();
-  if (CORESBATCH) cbSyncStickyTop();   // after show: measuring while hidden gave 0 and a visible seam
+  cbSyncStickyTop();   // after show: measuring while hidden gave 0 and a visible seam
 }
 function renderCoreHead(){
   if (!COREVIEW) return;
@@ -4795,7 +4776,7 @@ refreshCardUI();
 // Fail-open: if Supabase is unreachable, the site runs on the base data.
 // Design: ADMIN_PROPOSAL.md. Writing requires an "admins" row (RLS).
 let IS_ADMIN = false, ADMIN_MODE = false;
-const SITE_VERSION = "2026-12-16 11:50";   // bump at each deploy; shown to admins only, in the Screenshot header, so Syl can tell whether Pages cache served the new code
+const SITE_VERSION = "2026-12-16 11:53";   // bump at each deploy; shown to admins only, in the Screenshot header, so Syl can tell whether Pages cache served the new code
 function syncSiteVersion(){ const th = document.querySelector("#tablewrap th.c-snap"); if (th) th.innerHTML = IS_ADMIN ? `<span style="font-size:10px;font-weight:400;color:var(--muted);white-space:nowrap" title="Site version (admin only)">${SITE_VERSION}</span>` : ""; }
 let OVERRIDES = {};        // key -> {fields, updated_at}
 let OVERRIDE_NOTES = {};   // key -> note text carried by an override
@@ -15679,13 +15660,12 @@ window.addEventListener("DOMContentLoaded", () => {
       const authTd = titleTd ? titleTd.nextElementSibling : null;
       if (authTd) authTd.classList.add("pilot-hidecol");
       if (!titleTd) continue;
-      if (authTd && authTd.innerHTML.trim() && !titleTd.querySelector(".pilot-auth") && (CORESBATCH_P || typeof CV_COLS === "undefined" || CV_COLS.author)){
+      if (authTd && authTd.innerHTML.trim() && !titleTd.querySelector(".pilot-auth") ){
         const div = document.createElement("div");
         div.className = "pilot-auth";
         // Coresbatch fields are live inputs: move them with the author
         // instead of copying innerHTML, which would duplicate them.
-        if (CORESBATCH_P){ while (authTd.firstChild) div.appendChild(authTd.firstChild); }
-        else div.innerHTML = authTd.innerHTML;
+        while (authTd.firstChild) div.appendChild(authTd.firstChild);
         titleTd.appendChild(div);
       }
       const box = document.createElement("div"); box.className = "pilot-cvbox";
@@ -15799,8 +15779,7 @@ window.addEventListener("DOMContentLoaded", () => {
     b.disabled = false;
   }
 
-  // --- TEST prototype ?coresbatch=1 : categories + batch (Syl, 2026-12-16) ---
-  const CORESBATCH_P = new URLSearchParams(location.search).has("coresbatch");
+  // --- Cores categories + batch (Syl, 2026-12-16) ---
   async function cbWriteCategory(pid, cat, onlyCat){
     const core = await resolveCore(pid);
     const real = (core && core.pid) || pid;
@@ -15919,7 +15898,7 @@ window.addEventListener("DOMContentLoaded", () => {
       if (cat === "__new") cat = ((await askText("New category name:", "", "Move to category")) || "").trim();
       if (!cat) return;
       const warn = SD ? await cbPlatWarnings(pids.map((pid, i) => ({ pid, name: names[i] }))) : "";
-      const ok = await askConfirm("Move " + pids.length + " core(s) to category \u201c" + cat + "\u201d?\n\n" + listTxt + (SD ? "\n\nOnly the category field in each platform file changes; names, manufacturers and years are kept." + warn : "\n\nNo SD card is mounted, so this only changes the prototype view in this browser."), "Move to category");
+      const ok = await askConfirm("Move " + pids.length + " core(s) to category \u201c" + cat + "\u201d?\n\n" + listTxt + (SD ? "\n\nOnly the category field in each platform file changes; names, manufacturers and years are kept." + warn : "\n\nNo SD card is mounted, so this only changes the view in this browser."), "Move to category");
       if (!ok) return;
       showBar();
       const btns = document.querySelectorAll("#cb-bar button, #cb-bar select");
@@ -15993,13 +15972,11 @@ window.addEventListener("DOMContentLoaded", () => {
     refreshCvBtns(); refreshRowStates();
     if (typeof renderCoreIndex === "function" && typeof CVIEW !== "undefined" && CVIEW === "index") renderCoreIndex();
   }
-  if (CORESBATCH_P){
-    document.addEventListener("click", e => {
-      const b = e.target.closest("[data-cb-action]");
-      if (b && !b.disabled) cbBatch(b.dataset.cbAction);
-    });
-    setTimeout(() => { if (window.cbRefreshPlat) window.cbRefreshPlat(); }, 0);
-  }
+  document.addEventListener("click", e => {
+    const b = e.target.closest("[data-cb-action]");
+    if (b && !b.disabled) cbBatch(b.dataset.cbAction);
+  });
+  setTimeout(() => { if (window.cbRefreshPlat) window.cbRefreshPlat(); }, 0);
 
   // --- Decoration automatique apres chaque rendu ---
   let decoTimer = null;
