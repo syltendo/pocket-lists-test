@@ -431,7 +431,7 @@
   .cv-card .cv-sub{color:var(--muted);font-size:12.5px;margin-top:2px}
   /* TEST prototype ?coresbatch=1 : accordeons + batch dans le tableau Cores */
   body.coresbatch #cb-instwrap{display:inline-flex;align-items:center;gap:5px;font-size:13px;color:var(--muted);cursor:pointer;white-space:nowrap}
-  body.coresbatch tr.cb-group td{background:var(--panel2);font-weight:600;padding:8px 10px;border-top:2px solid var(--line)}
+  body.coresbatch tr.cb-group td{position:sticky;top:var(--cb-sticky-top,88px);z-index:29;background:var(--panel2);font-weight:600;padding:8px 10px;border-top:2px solid var(--line);box-shadow:0 1px 0 var(--line)}
   body.coresbatch .cb-toggle{background:none;border:0;color:var(--text);font:inherit;font-weight:600;cursor:pointer;padding:0 4px 0 0}
   body.coresbatch .cb-gcount{color:var(--muted);font-weight:400;font-size:12.5px;margin-left:8px}
   body.coresbatch .cb-rename{margin-left:10px;font:inherit;font-size:12px;background:transparent;color:var(--accent);border:1px solid var(--line);border-radius:6px;padding:2px 8px;cursor:pointer}
@@ -439,11 +439,14 @@
   body.coresbatch .cb-catrow{display:flex;align-items:center;gap:7px;margin-top:4px;flex-wrap:wrap}
   body.coresbatch .cb-chip{font-size:11.5px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 8px}
   body.coresbatch .cb-catsel{font:inherit;font-size:12px;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:2px 4px;max-width:190px}
-  body.coresbatch .cb-platgrid{display:grid;grid-template-columns:repeat(2,minmax(130px,1fr));gap:5px 10px;margin-top:6px;max-width:430px}
-  body.coresbatch .cb-platgrid label{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--muted)}
-  body.coresbatch .cb-platgrid label span{flex:none;width:74px}
+  body.coresbatch .cb-authorfields{display:grid;grid-template-columns:minmax(170px,230px);gap:5px;margin-top:7px}
+  body.coresbatch .cb-authorfields label{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--muted);font-weight:400}
+  body.coresbatch .cb-authorfields label span{flex:none;width:86px}
   body.coresbatch .cb-platfield{font:inherit;font-size:12px;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:3px 6px;min-width:0;flex:1}
   body.coresbatch .cb-platfield:focus{outline:1px solid var(--accent);border-color:var(--accent)}
+  body.coresbatch .cb-namefield{width:calc(100% - 34px);min-width:130px;margin-left:-4px;padding:2px 4px;background:transparent;border-color:transparent;font-size:15px;font-weight:600;line-height:1.3}
+  body.coresbatch .cb-namefield:hover{border-color:var(--line)}
+  body.coresbatch .cb-namefield:focus{background:var(--panel2)}
   body.coresbatch #cb-bar{position:fixed;left:50%;transform:translateX(-50%);bottom:16px;z-index:120;display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center;max-width:calc(100vw - 24px);background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:9px 12px;box-shadow:0 10px 30px rgba(0,0,0,.5)}
   body.coresbatch #cb-movecat{font:inherit;font-size:13px;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px 8px;max-width:210px}
   body.coresbatch #cb-movecat:disabled{opacity:.45}
@@ -1383,6 +1386,13 @@ function cbGroupKey(e){
     default: return ((CORES[e.pid] || {}).u || "").slice(0, 4) || "Unknown year";
   }
 }
+function cbSyncStickyTop(){
+  if (!CORESBATCH) return;
+  const tb = $("cv-toolbar"), th = document.querySelector("#cv-body thead th");
+  if (!tb) return;
+  const headH = th && getComputedStyle(th).position === "sticky" ? th.getBoundingClientRect().height : 0;
+  document.documentElement.style.setProperty("--cb-sticky-top", Math.ceil(tb.getBoundingClientRect().height + headH) + "px");
+}
 function cbSyncBar(){
   const bar = $("cb-bar"); if (!bar) return;
   const n = CB_SELECTED.size;
@@ -1466,6 +1476,7 @@ function ensureCoreShell(){
   if (CORESBATCH){
     document.querySelectorAll('#cv-sortsel option[value="category"],#cv-sortsel option[value="manufacturer"],#cv-sortsel option[value="author"],#cv-sortsel option[value="games"]').forEach(o => { o.hidden = false; });
     const iw = $("cb-instwrap"); if (iw) iw.hidden = false;
+    window.addEventListener("resize", cbSyncStickyTop);
     $("coreview").addEventListener("click", async e => {
       const tg = e.target.closest(".cb-toggle");
       if (tg){ const g = tg.dataset.group; CB_COLLAPSED.has(g) ? CB_COLLAPSED.delete(g) : CB_COLLAPSED.add(g); renderCoreIndex(); return; }
@@ -1585,25 +1596,25 @@ function renderCoreIndex(){
     $("cv-body").innerHTML = `<div id="cv-grid">${infos.map(e => { const m = CORES[e.pid] || {}; const parts = []; if (CV_COLS.games) parts.push(`${e._fg ?? e.games} game${(e._fg ?? e.games) === 1 ? "" : "s"}`); if (CV_COLS.version && m.v && /^v?\d+\.\d+/.test(m.v)) parts.push("v" + esc(m.v.replace(/^v/, ""))); if (CV_COLS.updated && m.u) parts.push(fmtDate(m.u)); return `<a class="cv-card" href="#c=${encodeURIComponent(e.pid)}">${CV_COLS.img ? `<img src="${cardImgSrc(e.pid, m)}" alt="" loading="lazy">` : ""}<div class="cv-name">${esc(e.platform)}${e.patreon ? " " + LOCK_ICO : ""}</div>${CV_COLS.author ? `<div class="cv-sub">${authorLinks(e.authors)}</div>` : ""}${parts.length ? `<div class="cv-sub">${parts.join(" \u00b7 ")}</div>` : ""}</a>`; }).join("")}</div>`;
   } else if (CORESBATCH) {
     const hide = Object.keys(CV_COLS).filter(c => !CV_COLS[c]).map(c => "cv-h-" + c).join(" ");
-    const cats = [...new Set(infos.map(cbCategory))].sort((a, b) => a.localeCompare(b));
     const groups = new Map();
     for (const e of infos){ const g = cbGroupKey(e); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(e); }
     CB_GROUPS = {}; for (const [g, list] of groups) CB_GROUPS[g] = list.map(e => e.pid);
     const mans = [...new Set(infos.map(e => cbField(e, "manufacturer")).filter(Boolean))].sort((a, b) => String(a).localeCompare(String(b)));
-    const platDl = `<datalist id="cb-dl-category">${cats.map(c => `<option value="${esc(c)}">`).join("")}</datalist><datalist id="cb-dl-manufacturer">${mans.map(c => `<option value="${esc(c)}">`).join("")}</datalist>`;
+    const platDl = `<datalist id="cb-dl-manufacturer">${mans.map(c => `<option value="${esc(c)}">`).join("")}</datalist>`;
     const rowHtml = (e, g) => { const m = CORES[e.pid] || {};
       const fld = (field, lab, extra = "") => `<label><span>${lab}</span><input class="cb-platfield" data-pid="${esc(e.pid)}" data-field="${field}" value="${esc(String(cbField(e, field)))}" title="Platform ${lab.toLowerCase()} (saved on change)" aria-label="Platform ${lab.toLowerCase()} of ${esc(e.platform)}"${extra}></label>`;
-      const grid = `<div class="cb-platgrid">${fld("name", "Name")}${fld("category", "Category", ' list="cb-dl-category"')}${fld("manufacturer", "Manufacturer", ' list="cb-dl-manufacturer"')}${fld("year", "Year", ' type="number" inputmode="numeric"')}</div>`;
-      return `<tr data-cb-group="${esc(g)}"${CB_COLLAPSED.has(g) ? ' style="display:none"' : ""}><td class="snapcell"><a href="#c=${encodeURIComponent(e.pid)}"><img class="pimg" src="${cardImgSrc(e.pid, m)}" alt="" loading="lazy"></a></td><td class="title"><input type="checkbox" class="cb-check" data-pid="${esc(e.pid)}" data-group="${esc(g)}"${CB_SELECTED.has(e.pid) ? " checked" : ""} aria-label="Select ${esc(e.platform)}"><a href="#c=${encodeURIComponent(e.pid)}">${esc(e.platform)}</a>${e.patreon ? " " + LOCK_ICO : ""}${grid}</td><td>${authorLinks(e.authors)}</td><td>${e._fg ?? e.games}</td><td>${esc(verLabel(m.v))}</td><td class="cv-date">${m.u ? fmtDate(m.u) : "\u2014"}</td><td class="cv-date">${m.r ? fmtDate(m.r) : "\u2014"}</td></tr>`; };
+      const authorFields = `<div class="cb-authorfields">${fld("manufacturer", "Manufacturer", ' list="cb-dl-manufacturer"')}${fld("year", "Year", ' type="number" inputmode="numeric"')}</div>`;
+      const nameField = `<input class="cb-platfield cb-namefield" data-pid="${esc(e.pid)}" data-field="name" value="${esc(String(cbField(e, "name")))}" title="Platform name (saved on change)" aria-label="Platform name of ${esc(e.platform)}">`;
+      return `<tr data-cb-group="${esc(g)}"${CB_COLLAPSED.has(g) ? ' style="display:none"' : ""}><td class="snapcell"><a href="#c=${encodeURIComponent(e.pid)}"><img class="pimg" src="${cardImgSrc(e.pid, m)}" alt="" loading="lazy"></a></td><td class="title"><input type="checkbox" class="cb-check" data-pid="${esc(e.pid)}" data-group="${esc(g)}"${CB_SELECTED.has(e.pid) ? " checked" : ""} aria-label="Select ${esc(e.platform)}">${nameField}${e.patreon ? " " + LOCK_ICO : ""}</td><td>${authorLinks(e.authors)}${authorFields}</td><td>${e._fg ?? e.games}</td><td>${esc(verLabel(m.v))}</td><td class="cv-date">${m.u ? fmtDate(m.u) : "\u2014"}</td><td class="cv-date">${m.r ? fmtDate(m.r) : "\u2014"}</td></tr>`; };
     const body = [...groups.entries()].map(([g, list]) => {
       const inst = list.filter(e => { const si = coreInstall(e.pid); return si && si.installed; }).length;
       const upd = list.filter(e => { const si = coreInstall(e.pid); return si && si.installed && si.upd; }).length;
       const allSel = list.every(e => CB_SELECTED.has(e.pid));
       const someSel = list.some(e => CB_SELECTED.has(e.pid));
-      return `<tr class="cb-group"><td colspan="7"><input type="checkbox" class="cb-groupcheck" data-group="${esc(g)}"${allSel ? " checked" : ""} aria-label="Select all in ${esc(g)}"><button type="button" class="cb-toggle" data-group="${esc(g)}" aria-expanded="${!CB_COLLAPSED.has(g)}">${CB_COLLAPSED.has(g) ? "\u25b8" : "\u25be"} ${esc(g)}</button><span class="cb-gcount">${list.length} core${list.length === 1 ? "" : "s"}${cardCores() ? ` \u00b7 ${inst} installed` : ""}${upd ? ` \u00b7 ${upd} update${upd === 1 ? "" : "s"}` : ""}</span>${CV_SORT.k === "category" ? `<button type="button" class="cb-rename" data-group="${esc(g)}" title="Rename this category">\u270e Rename</button>` : ""}</td></tr>`
-        + list.map(e => rowHtml(e, g)).join("");
+      return `<tbody class="cb-groupbody"><tr class="cb-group"><td colspan="7"><input type="checkbox" class="cb-groupcheck" data-group="${esc(g)}"${allSel ? " checked" : ""} aria-label="Select all in ${esc(g)}"><button type="button" class="cb-toggle" data-group="${esc(g)}" aria-expanded="${!CB_COLLAPSED.has(g)}">${CB_COLLAPSED.has(g) ? "\u25b8" : "\u25be"} ${esc(g)}</button><span class="cb-gcount">${list.length} core${list.length === 1 ? "" : "s"}${cardCores() ? ` \u00b7 ${inst} installed` : ""}${upd ? ` \u00b7 ${upd} update${upd === 1 ? "" : "s"}` : ""}</span>${CV_SORT.k === "category" ? `<button type="button" class="cb-rename" data-group="${esc(g)}" title="Rename this category">\u270e Rename</button>` : ""}</td></tr>`
+        + list.map(e => rowHtml(e, g)).join("") + `</tbody>`;
     }).join("");
-    $("cv-body").innerHTML = platDl + `<div class="tablewrap"><table class="${hide}"><thead><tr><th class="c-snap"></th><th class="sortable" data-cvs="platform">Core${arrow("platform")}</th><th class="sortable" data-cvs="author">Author${arrow("author")}</th><th class="sortable" data-cvs="games">Games${arrow("games")}</th><th>Version</th><th class="sortable" data-cvs="updated">Updated${arrow("updated")}</th><th class="sortable" data-cvs="created">Created${arrow("created")}</th></tr></thead><tbody>${body}</tbody></table></div>`;
+    $("cv-body").innerHTML = platDl + `<div class="tablewrap"><table class="${hide}"><thead><tr><th class="c-snap"></th><th class="sortable" data-cvs="platform">Core${arrow("platform")}</th><th class="sortable" data-cvs="author">Author${arrow("author")}</th><th class="sortable" data-cvs="games">Games${arrow("games")}</th><th>Version</th><th class="sortable" data-cvs="updated">Updated${arrow("updated")}</th><th class="sortable" data-cvs="created">Created${arrow("created")}</th></tr></thead>${body}</table></div>`;
     document.querySelectorAll("#cv-body .cb-groupcheck").forEach(gb => {
       const list = CB_GROUPS[gb.dataset.group] || [];
       gb.indeterminate = list.some(pid => CB_SELECTED.has(pid)) && !list.every(pid => CB_SELECTED.has(pid));
@@ -1613,6 +1624,7 @@ function renderCoreIndex(){
       if (CV_SORT.k === key) CV_SORT.d = -CV_SORT.d; else CV_SORT = { k: key, d: (key === "platform" || key === "author") ? 1 : -1 };
       renderCoreIndex();
     }));
+    cbSyncStickyTop();
     cbSyncBar();
   } else {
     const hide = Object.keys(CV_COLS).filter(c => !CV_COLS[c]).map(c => "cv-h-" + c).join(" ");
@@ -4669,7 +4681,7 @@ refreshCardUI();
 // Fail-open: if Supabase is unreachable, the site runs on the base data.
 // Design: ADMIN_PROPOSAL.md. Writing requires an "admins" row (RLS).
 let IS_ADMIN = false, ADMIN_MODE = false;
-const SITE_VERSION = "2026-12-16 05:34";   // bump at each deploy; shown to admins only, in the Screenshot header, so Syl can tell whether Pages cache served the new code
+const SITE_VERSION = "2026-12-16 08:31";   // bump at each deploy; shown to admins only, in the Screenshot header, so Syl can tell whether Pages cache served the new code
 function syncSiteVersion(){ const th = document.querySelector("#tablewrap th.c-snap"); if (th) th.innerHTML = IS_ADMIN ? `<span style="font-size:10px;font-weight:400;color:var(--muted);white-space:nowrap" title="Site version (admin only)">${SITE_VERSION}</span>` : ""; }
 let OVERRIDES = {};        // key -> {fields, updated_at}
 let OVERRIDE_NOTES = {};   // key -> note text carried by an override
@@ -15286,10 +15298,13 @@ window.addEventListener("DOMContentLoaded", () => {
       const authTd = titleTd ? titleTd.nextElementSibling : null;
       if (authTd) authTd.classList.add("pilot-hidecol");
       if (!titleTd) continue;
-      if (authTd && authTd.innerHTML.trim() && !titleTd.querySelector(".pilot-auth") && (typeof CV_COLS === "undefined" || CV_COLS.author)){
+      if (authTd && authTd.innerHTML.trim() && !titleTd.querySelector(".pilot-auth") && (CORESBATCH_P || typeof CV_COLS === "undefined" || CV_COLS.author)){
         const div = document.createElement("div");
         div.className = "pilot-auth";
-        div.innerHTML = authTd.innerHTML;
+        // Coresbatch fields are live inputs: move them with the author
+        // instead of copying innerHTML, which would duplicate them.
+        if (CORESBATCH_P){ while (authTd.firstChild) div.appendChild(authTd.firstChild); }
+        else div.innerHTML = authTd.innerHTML;
         titleTd.appendChild(div);
       }
       const box = document.createElement("div"); box.className = "pilot-cvbox";
