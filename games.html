@@ -434,8 +434,9 @@
   body.coresbatch tr.cb-group td{position:sticky;top:calc(var(--cb-sticky-top,88px) - 2px);z-index:29;background:var(--panel2);font-weight:600;padding:8px 10px;border-top:2px solid var(--line);box-shadow:0 1px 0 var(--line)}
   body.coresbatch .cb-gridbar{display:flex;align-items:center;gap:10px;margin:0 0 10px}
   body.coresbatch .cb-gridlabel{font-weight:600}
-  body.coresbatch .cb-gridgroup{margin:0 0 18px}
-  body.coresbatch .cb-gridhead{position:sticky;top:calc(var(--cb-sticky-top,54px) - 1px);z-index:29;background:var(--panel2);font-weight:600;padding:8px 10px;border-top:2px solid var(--line);box-shadow:0 1px 0 var(--line);margin:0 0 12px}
+  body.coresbatch .cb-gridgroup{margin:0;padding:0}
+  body.coresbatch .cb-gridgroup .cv-grid{padding:12px 0 18px}
+  body.coresbatch .cb-gridhead{position:sticky;top:calc(var(--cb-sticky-top,54px) - 1px);z-index:29;background:var(--panel2);font-weight:600;padding:8px 10px;border-top:2px solid var(--line);box-shadow:0 1px 0 var(--line);margin:0}
   body.coresbatch .cv-card{position:relative}
   body.coresbatch .cv-card.cb-selected{border-color:var(--accent)}
   body.coresbatch .cb-cardcheck{position:absolute;top:16px;left:16px;z-index:2;width:18px;height:18px;margin:0;accent-color:var(--accent);cursor:pointer}
@@ -4764,7 +4765,7 @@ refreshCardUI();
 // Fail-open: if Supabase is unreachable, the site runs on the base data.
 // Design: ADMIN_PROPOSAL.md. Writing requires an "admins" row (RLS).
 let IS_ADMIN = false, ADMIN_MODE = false;
-const SITE_VERSION = "2026-12-16 11:02";   // bump at each deploy; shown to admins only, in the Screenshot header, so Syl can tell whether Pages cache served the new code
+const SITE_VERSION = "2026-12-16 11:06";   // bump at each deploy; shown to admins only, in the Screenshot header, so Syl can tell whether Pages cache served the new code
 function syncSiteVersion(){ const th = document.querySelector("#tablewrap th.c-snap"); if (th) th.innerHTML = IS_ADMIN ? `<span style="font-size:10px;font-weight:400;color:var(--muted);white-space:nowrap" title="Site version (admin only)">${SITE_VERSION}</span>` : ""; }
 let OVERRIDES = {};        // key -> {fields, updated_at}
 let OVERRIDE_NOTES = {};   // key -> note text carried by an override
