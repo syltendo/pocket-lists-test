@@ -443,8 +443,9 @@
   body.coresbatch .cb-rename{margin-left:10px;font:inherit;font-size:12px;background:transparent;color:var(--accent);border:1px solid var(--line);border-radius:6px;padding:2px 8px;cursor:pointer}
   body.coresbatch .cb-check,body.coresbatch .cb-groupcheck{width:16px;height:16px;vertical-align:-3px;margin-right:7px;cursor:pointer}
   body.coresbatch #cb-selectbtn{font:inherit;font-size:12px;font-weight:600;background:transparent;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:2px 9px;cursor:pointer;white-space:nowrap}
-  body.coresbatch #cb-selectbtn:hover{color:var(--text)}
-  body.coresbatch #cb-selectbtn.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  body.coresbatch #cb-selectbtn:hover{color:var(--text);border-color:var(--muted)}
+  body.coresbatch #cb-selectbtn.on{background:var(--hl);border-color:var(--hl);color:var(--hl-text)}
+  body.coresbatch #cb-selectbtn.on:hover{background:var(--hl-deep);border-color:var(--hl-deep);color:var(--hl-text)}
   body.coresbatch #cv-toolbar #cv-sortsel{display:none} /* table: Sort by lives in the header, next to Select (Syl, 2026-12-16) */
   body.coresbatch.cb-gridmode #cv-toolbar #cb-selectbtn{height:29px;box-sizing:border-box}
   body.coresbatch.cb-gridmode #cv-toolbar #cv-sortsel{display:block;height:29px;font-size:12px} /* grid: Select + Sort by in the toolbar, just left of search; no extra bar (Syl, 2026-12-16) */
@@ -4793,7 +4794,7 @@ refreshCardUI();
 // Fail-open: if Supabase is unreachable, the site runs on the base data.
 // Design: ADMIN_PROPOSAL.md. Writing requires an "admins" row (RLS).
 let IS_ADMIN = false, ADMIN_MODE = false;
-const SITE_VERSION = "2026-12-16 11:42";   // bump at each deploy; shown to admins only, in the Screenshot header, so Syl can tell whether Pages cache served the new code
+const SITE_VERSION = "2026-12-16 11:46";   // bump at each deploy; shown to admins only, in the Screenshot header, so Syl can tell whether Pages cache served the new code
 function syncSiteVersion(){ const th = document.querySelector("#tablewrap th.c-snap"); if (th) th.innerHTML = IS_ADMIN ? `<span style="font-size:10px;font-weight:400;color:var(--muted);white-space:nowrap" title="Site version (admin only)">${SITE_VERSION}</span>` : ""; }
 let OVERRIDES = {};        // key -> {fields, updated_at}
 let OVERRIDE_NOTES = {};   // key -> note text carried by an override
