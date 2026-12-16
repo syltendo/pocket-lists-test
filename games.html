@@ -430,7 +430,8 @@
   .cv-card .cv-name{font-weight:600}
   .cv-card .cv-sub{color:var(--muted);font-size:12.5px;margin-top:2px}
   /* TEST prototype ?coresbatch=1 : accordeons + batch dans le tableau Cores */
-  body.coresbatch tr.cb-group td{position:sticky;top:var(--cb-sticky-top,88px);z-index:29;background:var(--panel2);font-weight:600;padding:8px 10px;border-top:2px solid var(--line);box-shadow:0 1px 0 var(--line)}
+  body.coresbatch #cv-body thead th{top:53px} /* 1px under the 54px toolbar: seals the sub-pixel seam */
+  body.coresbatch tr.cb-group td{position:sticky;top:calc(var(--cb-sticky-top,88px) - 2px);z-index:29;background:var(--panel2);font-weight:600;padding:8px 10px;border-top:2px solid var(--line);box-shadow:0 1px 0 var(--line)}
   body.coresbatch .cb-toggle{background:none;border:0;color:var(--text);font:inherit;font-weight:600;cursor:pointer;padding:0 4px 0 0}
   body.coresbatch .cb-gcount{color:var(--muted);font-weight:400;font-size:12.5px;margin-left:8px}
   body.coresbatch .cb-rename{margin-left:10px;font:inherit;font-size:12px;background:transparent;color:var(--accent);border:1px solid var(--line);border-radius:6px;padding:2px 8px;cursor:pointer}
@@ -1430,7 +1431,7 @@ function cbSyncStickyTop(){
   const tb = $("cv-toolbar"), th = document.querySelector("#cv-body thead th");
   if (!tb) return;
   const headH = th && getComputedStyle(th).position === "sticky" ? th.getBoundingClientRect().height : 0;
-  document.documentElement.style.setProperty("--cb-sticky-top", Math.ceil(tb.getBoundingClientRect().height + headH) + "px");
+  document.documentElement.style.setProperty("--cb-sticky-top", (tb.getBoundingClientRect().height + headH) + "px");
 }
 function cbSyncBar(){
   const bar = $("cb-bar"); if (!bar) return;
@@ -1660,6 +1661,7 @@ function renderCoreIndex(){
   $("listhead").hidden = true;   // index des cores : pas d'en-tete de liste/core, le selecteur Games/Cores doit rester visible
   showCoreUI();
   syncSecSwitch();
+  if (CORESBATCH) cbSyncStickyTop();   // after show: measuring while hidden gave 0 and a visible seam
 }
 function renderCoreHead(){
   if (!COREVIEW) return;
@@ -4716,7 +4718,7 @@ refreshCardUI();
 // Fail-open: if Supabase is unreachable, the site runs on the base data.
 // Design: ADMIN_PROPOSAL.md. Writing requires an "admins" row (RLS).
 let IS_ADMIN = false, ADMIN_MODE = false;
-const SITE_VERSION = "2026-12-16 09:53";   // bump at each deploy; shown to admins only, in the Screenshot header, so Syl can tell whether Pages cache served the new code
+const SITE_VERSION = "2026-12-16 10:45";   // bump at each deploy; shown to admins only, in the Screenshot header, so Syl can tell whether Pages cache served the new code
 function syncSiteVersion(){ const th = document.querySelector("#tablewrap th.c-snap"); if (th) th.innerHTML = IS_ADMIN ? `<span style="font-size:10px;font-weight:400;color:var(--muted);white-space:nowrap" title="Site version (admin only)">${SITE_VERSION}</span>` : ""; }
 let OVERRIDES = {};        // key -> {fields, updated_at}
 let OVERRIDE_NOTES = {};   // key -> note text carried by an override
