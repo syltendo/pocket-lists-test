@@ -441,11 +441,7 @@
   body.coresbatch .cb-catrow{display:flex;align-items:center;gap:7px;margin-top:4px;flex-wrap:wrap}
   body.coresbatch .cb-chip{font-size:11.5px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 8px}
   body.coresbatch .cb-catsel{font:inherit;font-size:12px;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:2px 4px;max-width:190px}
-  body.coresbatch .cb-platfield{font:inherit;font-size:12px;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:3px 6px;min-width:0;flex:1}
-  body.coresbatch .cb-platfield:focus{outline:1px solid var(--accent);border-color:var(--accent)}
-  body.coresbatch .cb-namefield{width:calc(100% - 34px);min-width:130px;margin-left:-4px;padding:2px 4px;background:transparent;border-color:transparent;font-size:15px;font-weight:600;line-height:1.3}
-  body.coresbatch .cb-namefield:hover{border-color:var(--line)}
-  body.coresbatch .cb-namefield:focus{background:var(--panel2)}
+  body.coresbatch .cb-name{font-size:15px;line-height:1.3}
   body.coresbatch #cb-bar{position:fixed;left:50%;transform:translateX(-50%);bottom:16px;z-index:120;display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center;max-width:calc(100vw - 24px);background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:9px 12px;box-shadow:0 10px 30px rgba(0,0,0,.5)}
   body.coresbatch #cb-movecat{font:inherit;font-size:13px;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px 8px;max-width:210px}
   body.coresbatch #cb-movecat:disabled{opacity:.45}
@@ -1547,19 +1543,6 @@ function ensureCoreShell(){
         return; }
       const gchk = e.target.closest(".cb-groupcheck");
       if (gchk){ document.querySelectorAll('.cb-check[data-group="' + CSS.escape(gchk.dataset.group) + '"]').forEach(b => { b.checked = gchk.checked; gchk.checked ? CB_SELECTED.add(b.dataset.pid) : CB_SELECTED.delete(b.dataset.pid); }); cbSyncBar(); return; }
-      const sel = e.target.closest(".cb-platfield");
-      if (sel){
-        const pid = sel.dataset.pid, field = sel.dataset.field;
-        let value = sel.value.trim();
-        if (field === "year"){ const y = parseInt(value, 10); value = Number.isFinite(y) ? y : ""; }
-        sel.disabled = true;
-        try {
-          if (typeof window.pilotSetPlatField === "function" && window.pilotSdMounted && window.pilotSdMounted()){
-            if (await window.pilotSetPlatField(pid, field, value)){ cbSetFieldOverride(pid, field, null); window.cbRefreshPlat(); }
-          } else cbSetFieldOverride(pid, field, value);
-        } catch (err) { alert("Platform info was not changed.\n\n" + err.message); }
-        renderCoreIndex();
-      }
     });
   }
   $("cv-q").addEventListener("input", ev => { CV_QUERY = ev.target.value; renderCoreIndex(); refreshCvQBtn(); });
@@ -1642,7 +1625,7 @@ function renderCoreIndex(){
     if (!flat) for (const e of infos){ const g = cbGroupKey(e); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(e); }
     CB_GROUPS = {}; for (const [g, list] of groups) CB_GROUPS[g] = list.map(e => e.pid);
     const rowHtml = (e, g) => { const m = CORES[e.pid] || {};
-      const nameField = `<input class="cb-platfield cb-namefield" data-pid="${esc(e.pid)}" data-field="name" value="${esc(String(cbField(e, "name")))}" title="Platform name (saved on change)" aria-label="Platform name of ${esc(e.platform)}">`;
+      const nameField = `<a class="cb-name" href="#c=${encodeURIComponent(e.pid)}">${esc(String(cbField(e, "name")))}</a>`;   // nom non editable dans le tableau (Syl, 2026-12-16)
       return `<tr data-cb-group="${esc(g)}"${CB_COLLAPSED.has(g) ? ' style="display:none"' : ""}><td class="snapcell"><a href="#c=${encodeURIComponent(e.pid)}"><img class="pimg" src="${cardImgSrc(e.pid, m)}" alt="" loading="lazy"></a></td><td class="title">${CB_SELECT_MODE ? `<input type="checkbox" class="cb-check" data-pid="${esc(e.pid)}" data-group="${esc(g)}"${CB_SELECTED.has(e.pid) ? " checked" : ""} aria-label="Select ${esc(e.platform)}">` : ""}${nameField}${e.patreon ? " " + LOCK_ICO : ""}</td><td>${authorLinks(e.authors)}</td><td>${e._fg ?? e.games}</td><td>${esc(verLabel(m.v))}</td><td class="cv-date">${m.u ? fmtDate(m.u) : "\u2014"}</td><td class="cv-date">${m.r ? fmtDate(m.r) : "\u2014"}</td></tr>`; };
     const body = flat ? `<tbody>${infos.map(e => rowHtml(e, "")).join("")}</tbody>` : [...groups.entries()].map(([g, list]) => {
       const inst = list.filter(e => { const si = coreInstall(e.pid); return si && si.installed; }).length;
@@ -4733,7 +4716,7 @@ refreshCardUI();
 // Fail-open: if Supabase is unreachable, the site runs on the base data.
 // Design: ADMIN_PROPOSAL.md. Writing requires an "admins" row (RLS).
 let IS_ADMIN = false, ADMIN_MODE = false;
-const SITE_VERSION = "2026-12-16 09:03";   // bump at each deploy; shown to admins only, in the Screenshot header, so Syl can tell whether Pages cache served the new code
+const SITE_VERSION = "2026-12-16 09:04";   // bump at each deploy; shown to admins only, in the Screenshot header, so Syl can tell whether Pages cache served the new code
 function syncSiteVersion(){ const th = document.querySelector("#tablewrap th.c-snap"); if (th) th.innerHTML = IS_ADMIN ? `<span style="font-size:10px;font-weight:400;color:var(--muted);white-space:nowrap" title="Site version (admin only)">${SITE_VERSION}</span>` : ""; }
 let OVERRIDES = {};        // key -> {fields, updated_at}
 let OVERRIDE_NOTES = {};   // key -> note text carried by an override
