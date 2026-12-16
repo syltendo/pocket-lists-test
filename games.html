@@ -432,8 +432,6 @@
   /* TEST prototype ?coresbatch=1 : accordeons + batch dans le tableau Cores */
   body.coresbatch #cv-body thead th{top:53px} /* 1px under the 54px toolbar: seals the sub-pixel seam */
   body.coresbatch tr.cb-group td{position:sticky;top:calc(var(--cb-sticky-top,88px) - 2px);z-index:29;background:var(--panel2);font-weight:600;padding:8px 10px;border-top:2px solid var(--line);box-shadow:0 1px 0 var(--line)}
-  body.coresbatch .cb-gridbar{display:flex;align-items:center;gap:10px;margin:0 0 10px}
-  body.coresbatch .cb-gridlabel{font-weight:600}
   body.coresbatch .cb-gridgroup{margin:0;padding:0}
   body.coresbatch .cb-gridgroup .cv-grid{padding:12px 0 18px}
   body.coresbatch .cb-gridhead{position:sticky;top:calc(var(--cb-sticky-top,54px) - 1px);z-index:29;background:var(--panel2);font-weight:600;padding:8px 10px;border-top:2px solid var(--line);box-shadow:0 1px 0 var(--line);margin:0}
@@ -447,7 +445,10 @@
   body.coresbatch #cb-selectbtn{font:inherit;font-size:12px;font-weight:600;background:transparent;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:2px 9px;cursor:pointer;white-space:nowrap}
   body.coresbatch #cb-selectbtn:hover{color:var(--text)}
   body.coresbatch #cb-selectbtn.on{background:var(--accent);border-color:var(--accent);color:#fff}
-  body.coresbatch #cv-toolbar #cv-sortsel{display:none} /* Sort by lives in the header, next to Select (Syl, 2026-12-16) */
+  body.coresbatch #cv-toolbar #cv-sortsel{display:none} /* table: Sort by lives in the header, next to Select (Syl, 2026-12-16) */
+  body.coresbatch.cb-gridmode #cv-toolbar #cb-selectbtn{height:29px;box-sizing:border-box}
+  body.coresbatch.cb-gridmode #cv-toolbar #cv-sortsel{display:block;height:29px;font-size:12px} /* grid: Select + Sort by in the toolbar, just left of search; no extra bar (Syl, 2026-12-16) */
+  @media (max-width:860px){body.coresbatch.cb-gridmode #cv-toolbar #cb-selectbtn{order:-1}body.coresbatch.cb-gridmode #cv-toolbar #cv-qwrap{order:0}}
   body.coresbatch .cb-sortslot{display:inline-flex;margin-left:8px;vertical-align:middle}
   body.coresbatch .cb-sortslot #cv-sortsel{height:26px;font-size:12px}
   body.coresbatch .cb-catrow{display:flex;align-items:center;gap:7px;margin-top:4px;flex-wrap:wrap}
@@ -1454,6 +1455,27 @@ function cbPlaceSortSel(){
   const sel = $("cv-sortsel"), slot = document.querySelector("#cv-body .cb-sortslot");
   if (sel && slot) slot.appendChild(sel);
 }
+function cbSyncSelectButton(btn){
+  if (!btn) return;
+  btn.className = CB_SELECT_MODE ? "on" : "";
+  btn.setAttribute("aria-pressed", String(CB_SELECT_MODE));
+  btn.title = CB_SELECT_MODE ? "Exit selection mode" : "Select cores for batch actions";
+  btn.textContent = CB_SELECT_MODE ? "Done" : "Select";
+}
+function cbPlaceGridControls(){   // grid only: Select + Sort by in the toolbar, just left of search (Syl, 2026-12-16)
+  if (!CORESBATCH) return;
+  const tb = $("cv-toolbar"), q = $("cv-qwrap"), sel = $("cv-sortsel");
+  if (!tb || !q) return;
+  let btn = $("cb-selectbtn");
+  if (!btn){ btn = document.createElement("button"); btn.type = "button"; btn.id = "cb-selectbtn"; }
+  cbSyncSelectButton(btn);
+  tb.insertBefore(btn, q);
+  if (sel) tb.insertBefore(sel, q);
+}
+function cbRemoveToolbarSelect(){
+  const btn = document.querySelector("#cv-toolbar #cb-selectbtn");
+  if (btn) btn.remove();
+}
 function cbSyncBar(){
   const bar = $("cb-bar"); if (!bar) return;
   const n = CB_SELECTED.size;
@@ -1616,6 +1638,7 @@ function authorLinks(authors){
 function renderCoreIndex(){
   CVIEW = "index";
   ensureCoreShell();
+  document.body.classList.toggle("cb-gridmode", CORESBATCH && CV_VIEW === "grid");
   cbRescueSortSel();
   syncFilterUI();
   const _ss = $("cv-sortsel"); if (_ss) _ss.value = ["created", "updated", "platform", "category", "manufacturer", "author", "games"].includes(CV_SORT.k) ? CV_SORT.k : "";
@@ -1648,15 +1671,14 @@ function renderCoreIndex(){
     CB_GROUPS = {}; for (const [g, list] of groups) CB_GROUPS[g] = list.map(e => e.pid);
     const cardHtml = (e, g) => { const m = CORES[e.pid] || {}; const parts = []; if (CV_COLS.games) parts.push(`${e._fg ?? e.games} game${(e._fg ?? e.games) === 1 ? "" : "s"}`); if (CV_COLS.version && m.v && /^v?\d+\.\d+/.test(m.v)) parts.push("v" + esc(m.v.replace(/^v/, ""))); if (CV_COLS.updated && m.u) parts.push(fmtDate(m.u));
       return `<a class="cv-card${CB_SELECTED.has(e.pid) ? " cb-selected" : ""}" data-cb-group="${esc(g)}" href="#c=${encodeURIComponent(e.pid)}">${CB_SELECT_MODE ? `<input type="checkbox" class="cb-check cb-cardcheck" data-pid="${esc(e.pid)}" data-group="${esc(g)}"${CB_SELECTED.has(e.pid) ? " checked" : ""} aria-label="Select ${esc(e.platform)}">` : ""}${CV_COLS.img ? `<img src="${cardImgSrc(e.pid, m)}" alt="" loading="lazy">` : ""}<div class="cv-name">${esc(String(cbField(e, "name")))}${e.patreon ? " " + LOCK_ICO : ""}</div>${CV_COLS.author ? `<div class="cv-sub">${authorLinks(e.authors)}</div>` : ""}${parts.length ? `<div class="cv-sub">${parts.join(" \u00b7 ")}</div>` : ""}</a>`; };
-    const gridBar = `<div class="cb-gridbar"><button type="button" id="cb-selectbtn" class="${CB_SELECT_MODE ? "on" : ""}" aria-pressed="${CB_SELECT_MODE}" title="${CB_SELECT_MODE ? "Exit selection mode" : "Select cores for batch actions"}">${CB_SELECT_MODE ? "Done" : "Select"}</button><span class="cb-sortslot"></span><span class="cb-gridlabel">Core${CV_SORT.k === "category" ? " by category" : ""}</span></div>`;
     const sections = flat ? `<div class="cv-grid">${infos.map(e => cardHtml(e, "")).join("")}</div>` : [...groups.entries()].map(([g, list]) => {
       const inst = list.filter(e => { const si = coreInstall(e.pid); return si && si.installed; }).length;
       const upd = list.filter(e => { const si = coreInstall(e.pid); return si && si.installed && si.upd; }).length;
       const allSel = list.every(e => CB_SELECTED.has(e.pid));
       return `<section class="cb-gridgroup"><div class="cb-group cb-gridhead">${CB_SELECT_MODE ? `<input type="checkbox" class="cb-groupcheck" data-group="${esc(g)}"${allSel ? " checked" : ""} aria-label="Select all in ${esc(g)}">` : ""}<button type="button" class="cb-toggle" data-group="${esc(g)}" aria-expanded="${!CB_COLLAPSED.has(g)}">${CB_COLLAPSED.has(g) ? "\u25b8" : "\u25be"} ${esc(g)}</button><span class="cb-gcount">${list.length} core${list.length === 1 ? "" : "s"}${cardCores() ? ` \u00b7 ${inst} installed` : ""}${upd ? ` \u00b7 ${upd} update${upd === 1 ? "" : "s"}` : ""}</span>${CV_SORT.k === "category" ? `<button type="button" class="cb-rename" data-group="${esc(g)}" title="Rename this category">\u270e Rename</button>` : ""}</div><div class="cv-grid"${CB_COLLAPSED.has(g) ? ' style="display:none"' : ""}>${list.map(e => cardHtml(e, g)).join("")}</div></section>`;
     }).join("");
-    $("cv-body").innerHTML = gridBar + sections;
-    cbPlaceSortSel();
+    $("cv-body").innerHTML = sections;
+    cbPlaceGridControls();
     document.querySelectorAll("#cv-body .cb-groupcheck").forEach(gb => {
       const list = CB_GROUPS[gb.dataset.group] || [];
       gb.indeterminate = list.some(pid => CB_SELECTED.has(pid)) && !list.every(pid => CB_SELECTED.has(pid));
@@ -1682,6 +1704,7 @@ function renderCoreIndex(){
       return `<tbody class="cb-groupbody"><tr class="cb-group"><td colspan="7">${CB_SELECT_MODE ? `<input type="checkbox" class="cb-groupcheck" data-group="${esc(g)}"${allSel ? " checked" : ""} aria-label="Select all in ${esc(g)}">` : ""}<button type="button" class="cb-toggle" data-group="${esc(g)}" aria-expanded="${!CB_COLLAPSED.has(g)}">${CB_COLLAPSED.has(g) ? "\u25b8" : "\u25be"} ${esc(g)}</button><span class="cb-gcount">${list.length} core${list.length === 1 ? "" : "s"}${cardCores() ? ` \u00b7 ${inst} installed` : ""}${upd ? ` \u00b7 ${upd} update${upd === 1 ? "" : "s"}` : ""}</span>${CV_SORT.k === "category" ? `<button type="button" class="cb-rename" data-group="${esc(g)}" title="Rename this category">\u270e Rename</button>` : ""}</td></tr>`
         + list.map(e => rowHtml(e, g)).join("") + `</tbody>`;
     }).join("");
+    cbRemoveToolbarSelect();
     $("cv-body").innerHTML = `<div class="tablewrap"><table class="${hide}"><thead><tr><th class="c-snap"><button type="button" id="cb-selectbtn" class="${CB_SELECT_MODE ? "on" : ""}" aria-pressed="${CB_SELECT_MODE}" title="${CB_SELECT_MODE ? "Exit selection mode" : "Select cores for batch actions"}">${CB_SELECT_MODE ? "Done" : "Select"}</button><span class="cb-sortslot"></span></th><th class="sortable" data-cvs="platform">Core${CV_SORT.k === "category" ? " by category" : ""}${arrow("platform")}</th><th class="sortable" data-cvs="author">Author${arrow("author")}</th><th class="sortable" data-cvs="games">Games${arrow("games")}</th><th>Version</th><th class="sortable" data-cvs="updated">Updated${arrow("updated")}</th><th class="sortable" data-cvs="created">Created${arrow("created")}</th></tr></thead>${body}</table></div>`;
     cbPlaceSortSel();
     document.querySelectorAll("#cv-body .cb-groupcheck").forEach(gb => {
@@ -4765,7 +4788,7 @@ refreshCardUI();
 // Fail-open: if Supabase is unreachable, the site runs on the base data.
 // Design: ADMIN_PROPOSAL.md. Writing requires an "admins" row (RLS).
 let IS_ADMIN = false, ADMIN_MODE = false;
-const SITE_VERSION = "2026-12-16 11:06";   // bump at each deploy; shown to admins only, in the Screenshot header, so Syl can tell whether Pages cache served the new code
+const SITE_VERSION = "2026-12-16 11:11";   // bump at each deploy; shown to admins only, in the Screenshot header, so Syl can tell whether Pages cache served the new code
 function syncSiteVersion(){ const th = document.querySelector("#tablewrap th.c-snap"); if (th) th.innerHTML = IS_ADMIN ? `<span style="font-size:10px;font-weight:400;color:var(--muted);white-space:nowrap" title="Site version (admin only)">${SITE_VERSION}</span>` : ""; }
 let OVERRIDES = {};        // key -> {fields, updated_at}
 let OVERRIDE_NOTES = {};   // key -> note text carried by an override
