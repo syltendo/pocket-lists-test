@@ -1046,6 +1046,8 @@ function askModal(message, okLabel, cancelLabel, danger){
       st.textContent = ".ask-back{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:400;display:flex;align-items:center;justify-content:center;padding:18px}"
         + ".ask-panel{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:14px;max-width:420px;width:100%;max-height:calc(100dvh - 36px);overflow:auto;padding:22px 24px;box-shadow:0 18px 50px rgba(0,0,0,.5)}"
         + ".ask-msg{font-size:15px;line-height:1.5;white-space:pre-line;margin-bottom:20px}"
+        + ".ask-input{display:block;width:100%;box-sizing:border-box;font:inherit;font-size:15px;margin:-8px 0 20px;padding:9px 11px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);color:var(--text)}"
+        + ".ask-input:focus{outline:1px solid var(--accent);border-color:var(--accent)}"
         + ".ask-actions{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}"
         + ".ask-actions button{font:inherit;font-size:14px;padding:9px 18px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);color:var(--text);cursor:pointer}"
         + ".ask-actions button:hover{border-color:var(--muted)}"
@@ -1099,6 +1101,48 @@ function askConfirmCheck(message, okLabel, danger, checkLabel){
     document.body.appendChild(back);
     syncScrollLock();
     c.focus();
+  });
+}
+// Popup maison avec champ texte (Syl, 2026-12-16) : remplace prompt()
+// pour renommer une categorie dans le prototype coresbatch.
+function askText(message, initialValue, okLabel){
+  return new Promise(resolve => {
+    if (!document.getElementById("ask-style")){
+      const st = document.createElement("style"); st.id = "ask-style";
+      st.textContent = ".ask-back{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:400;display:flex;align-items:center;justify-content:center;padding:18px}"
+        + ".ask-panel{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:14px;max-width:420px;width:100%;max-height:calc(100dvh - 36px);overflow:auto;padding:22px 24px;box-shadow:0 18px 50px rgba(0,0,0,.5)}"
+        + ".ask-msg{font-size:15px;line-height:1.5;white-space:pre-line;margin-bottom:20px}"
+        + ".ask-input{display:block;width:100%;box-sizing:border-box;font:inherit;font-size:15px;margin:-8px 0 20px;padding:9px 11px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);color:var(--text)}"
+        + ".ask-input:focus{outline:1px solid var(--accent);border-color:var(--accent)}"
+        + ".ask-actions{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}"
+        + ".ask-actions button{font:inherit;font-size:14px;padding:9px 18px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);color:var(--text);cursor:pointer}"
+        + ".ask-actions button:hover{border-color:var(--muted)}"
+        + ".ask-actions .ask-ok{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}"
+        + ".ask-actions .ask-ok.danger{background:#c0392b;border-color:#c0392b}";
+      document.head.appendChild(st);
+    }
+    const back = document.createElement("div"); back.className = "ask-back";
+    const panel = document.createElement("div"); panel.className = "ask-panel"; panel.setAttribute("role", "dialog"); panel.setAttribute("aria-modal", "true");
+    const msg = document.createElement("div"); msg.className = "ask-msg"; msg.textContent = message;
+    const input = document.createElement("input"); input.className = "ask-input"; input.type = "text";
+    input.value = initialValue || ""; input.setAttribute("aria-label", message);
+    const acts = document.createElement("div"); acts.className = "ask-actions";
+    const done = v => { document.removeEventListener("keydown", onKey, true); back.remove(); syncScrollLock(); resolve(v); };
+    const onKey = e => {
+      if (e.key === "Escape"){ e.preventDefault(); done(null); }
+      else if (e.key === "Enter" && e.target === input){ e.preventDefault(); done(input.value); }
+    };
+    const c = document.createElement("button"); c.type = "button"; c.className = "ask-cancel"; c.textContent = "Cancel";
+    c.addEventListener("click", () => done(null));
+    const ok = document.createElement("button"); ok.type = "button"; ok.className = "ask-ok"; ok.textContent = okLabel || "OK";
+    ok.addEventListener("click", () => done(input.value));
+    acts.append(c, ok);
+    panel.append(msg, input, acts); back.appendChild(panel);
+    back.addEventListener("click", e => { if (e.target === back) done(null); });
+    document.addEventListener("keydown", onKey, true);
+    document.body.appendChild(back);
+    syncScrollLock();
+    input.focus(); input.select();
   });
 }
 const askAlert = message => askModal(message, "OK", null, false);
@@ -1481,7 +1525,7 @@ function ensureCoreShell(){
       const rn = e.target.closest(".cb-rename");
       if (rn){
         const oldName = rn.dataset.group, pids = CB_GROUPS[oldName] || [];
-        const newName = (prompt("Rename category \u201c" + oldName + "\u201d to:", oldName) || "").trim();
+        const newName = ((await askText("Rename category \u201c" + oldName + "\u201d to:", oldName, "Rename")) || "").trim();
         if (!newName || newName === oldName) return;
         if (typeof window.pilotRenameCategory === "function" && window.pilotSdMounted && window.pilotSdMounted()){
           const res = await window.pilotRenameCategory(oldName, newName, pids);
@@ -1593,13 +1637,14 @@ function renderCoreIndex(){
     $("cv-body").innerHTML = `<div id="cv-grid">${infos.map(e => { const m = CORES[e.pid] || {}; const parts = []; if (CV_COLS.games) parts.push(`${e._fg ?? e.games} game${(e._fg ?? e.games) === 1 ? "" : "s"}`); if (CV_COLS.version && m.v && /^v?\d+\.\d+/.test(m.v)) parts.push("v" + esc(m.v.replace(/^v/, ""))); if (CV_COLS.updated && m.u) parts.push(fmtDate(m.u)); return `<a class="cv-card" href="#c=${encodeURIComponent(e.pid)}">${CV_COLS.img ? `<img src="${cardImgSrc(e.pid, m)}" alt="" loading="lazy">` : ""}<div class="cv-name">${esc(e.platform)}${e.patreon ? " " + LOCK_ICO : ""}</div>${CV_COLS.author ? `<div class="cv-sub">${authorLinks(e.authors)}</div>` : ""}${parts.length ? `<div class="cv-sub">${parts.join(" \u00b7 ")}</div>` : ""}</a>`; }).join("")}</div>`;
   } else if (CORESBATCH) {
     const hide = Object.keys(CV_COLS).filter(c => !CV_COLS[c]).map(c => "cv-h-" + c).join(" ");
+    const flat = CV_SORT.k === "platform";   // Sort by Name : tableau plat, pas d'accordeons par lettre (Syl, 2026-12-16)
     const groups = new Map();
-    for (const e of infos){ const g = cbGroupKey(e); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(e); }
+    if (!flat) for (const e of infos){ const g = cbGroupKey(e); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(e); }
     CB_GROUPS = {}; for (const [g, list] of groups) CB_GROUPS[g] = list.map(e => e.pid);
     const rowHtml = (e, g) => { const m = CORES[e.pid] || {};
       const nameField = `<input class="cb-platfield cb-namefield" data-pid="${esc(e.pid)}" data-field="name" value="${esc(String(cbField(e, "name")))}" title="Platform name (saved on change)" aria-label="Platform name of ${esc(e.platform)}">`;
       return `<tr data-cb-group="${esc(g)}"${CB_COLLAPSED.has(g) ? ' style="display:none"' : ""}><td class="snapcell"><a href="#c=${encodeURIComponent(e.pid)}"><img class="pimg" src="${cardImgSrc(e.pid, m)}" alt="" loading="lazy"></a></td><td class="title"><input type="checkbox" class="cb-check" data-pid="${esc(e.pid)}" data-group="${esc(g)}"${CB_SELECTED.has(e.pid) ? " checked" : ""} aria-label="Select ${esc(e.platform)}">${nameField}${e.patreon ? " " + LOCK_ICO : ""}</td><td>${authorLinks(e.authors)}</td><td>${e._fg ?? e.games}</td><td>${esc(verLabel(m.v))}</td><td class="cv-date">${m.u ? fmtDate(m.u) : "\u2014"}</td><td class="cv-date">${m.r ? fmtDate(m.r) : "\u2014"}</td></tr>`; };
-    const body = [...groups.entries()].map(([g, list]) => {
+    const body = flat ? `<tbody>${infos.map(e => rowHtml(e, "")).join("")}</tbody>` : [...groups.entries()].map(([g, list]) => {
       const inst = list.filter(e => { const si = coreInstall(e.pid); return si && si.installed; }).length;
       const upd = list.filter(e => { const si = coreInstall(e.pid); return si && si.installed && si.upd; }).length;
       const allSel = list.every(e => CB_SELECTED.has(e.pid));
@@ -4688,7 +4733,7 @@ refreshCardUI();
 // Fail-open: if Supabase is unreachable, the site runs on the base data.
 // Design: ADMIN_PROPOSAL.md. Writing requires an "admins" row (RLS).
 let IS_ADMIN = false, ADMIN_MODE = false;
-const SITE_VERSION = "2026-12-16 08:50";   // bump at each deploy; shown to admins only, in the Screenshot header, so Syl can tell whether Pages cache served the new code
+const SITE_VERSION = "2026-12-16 08:54";   // bump at each deploy; shown to admins only, in the Screenshot header, so Syl can tell whether Pages cache served the new code
 function syncSiteVersion(){ const th = document.querySelector("#tablewrap th.c-snap"); if (th) th.innerHTML = IS_ADMIN ? `<span style="font-size:10px;font-weight:400;color:var(--muted);white-space:nowrap" title="Site version (admin only)">${SITE_VERSION}</span>` : ""; }
 let OVERRIDES = {};        // key -> {fields, updated_at}
 let OVERRIDE_NOTES = {};   // key -> note text carried by an override
@@ -15565,7 +15610,7 @@ window.addEventListener("DOMContentLoaded", () => {
     if (action === "move"){
       const sel = document.getElementById("cb-movecat");
       let cat = sel ? sel.value : "";
-      if (cat === "__new") cat = (prompt("New category name:") || "").trim();
+      if (cat === "__new") cat = ((await askText("New category name:", "", "Move to category")) || "").trim();
       if (!cat) return;
       const warn = SD ? await cbPlatWarnings(pids.map((pid, i) => ({ pid, name: names[i] }))) : "";
       const ok = await askConfirm("Move " + pids.length + " core(s) to category \u201c" + cat + "\u201d?\n\n" + listTxt + (SD ? "\n\nOnly the category field in each platform file changes; names, manufacturers and years are kept." + warn : "\n\nNo SD card is mounted, so this only changes the prototype view in this browser."), "Move to category");
