@@ -437,11 +437,11 @@
   body.coresbatch .cb-gridhead{position:sticky;top:calc(var(--cb-sticky-top,54px) - 1px);z-index:29;background:var(--panel2);font-weight:600;padding:8px 10px;border-top:2px solid var(--line);box-shadow:0 1px 0 var(--line);margin:0}
   body.coresbatch .cv-card{position:relative}
   body.coresbatch .cv-card.cb-selected{border-color:var(--accent)}
-  body.coresbatch .cb-cardcheck{position:absolute;top:16px;left:16px;z-index:2;width:18px;height:18px;margin:0;accent-color:var(--accent);cursor:pointer}
+  body.coresbatch .cb-cardcheck{position:absolute;top:16px;left:16px;z-index:2;width:18px;height:18px;margin:0;cursor:pointer}
   body.coresbatch .cb-toggle{background:none;border:0;color:var(--text);font:inherit;font-weight:600;cursor:pointer;padding:0 4px 0 0}
   body.coresbatch .cb-gcount{color:var(--muted);font-weight:400;font-size:12.5px;margin-left:8px}
   body.coresbatch .cb-rename{margin-left:10px;font:inherit;font-size:12px;background:transparent;color:var(--accent);border:1px solid var(--line);border-radius:6px;padding:2px 8px;cursor:pointer}
-  body.coresbatch .cb-check,body.coresbatch .cb-groupcheck{width:16px;height:16px;vertical-align:-3px;margin-right:7px;cursor:pointer}
+  body.coresbatch .cb-check,body.coresbatch .cb-groupcheck{width:16px;height:16px;vertical-align:-3px;margin-right:7px;cursor:pointer;accent-color:var(--hl)}
   body.coresbatch #cb-selectbtn{font:inherit;font-size:12px;font-weight:600;background:transparent;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:2px 9px;cursor:pointer;white-space:nowrap}
   body.coresbatch #cb-selectbtn:hover{color:var(--text);border-color:var(--muted)}
   body.coresbatch #cb-selectbtn.on{background:var(--hl);border-color:var(--hl);color:var(--hl-text)}
@@ -4794,7 +4794,7 @@ refreshCardUI();
 // Fail-open: if Supabase is unreachable, the site runs on the base data.
 // Design: ADMIN_PROPOSAL.md. Writing requires an "admins" row (RLS).
 let IS_ADMIN = false, ADMIN_MODE = false;
-const SITE_VERSION = "2026-12-16 11:46";   // bump at each deploy; shown to admins only, in the Screenshot header, so Syl can tell whether Pages cache served the new code
+const SITE_VERSION = "2026-12-16 11:48";   // bump at each deploy; shown to admins only, in the Screenshot header, so Syl can tell whether Pages cache served the new code
 function syncSiteVersion(){ const th = document.querySelector("#tablewrap th.c-snap"); if (th) th.innerHTML = IS_ADMIN ? `<span style="font-size:10px;font-weight:400;color:var(--muted);white-space:nowrap" title="Site version (admin only)">${SITE_VERSION}</span>` : ""; }
 let OVERRIDES = {};        // key -> {fields, updated_at}
 let OVERRIDE_NOTES = {};   // key -> note text carried by an override
