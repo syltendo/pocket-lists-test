@@ -1523,7 +1523,7 @@ function ensureCoreShell(){
       if (e.target.closest("#cb-selectbtn")){ CB_SELECT_MODE = !CB_SELECT_MODE; if (!CB_SELECT_MODE) CB_SELECTED.clear(); renderCoreIndex(); return; }
       const tg = e.target.closest(".cb-toggle");
       if (tg){ const g = tg.dataset.group; CB_COLLAPSED.has(g) ? CB_COLLAPSED.delete(g) : CB_COLLAPSED.add(g); renderCoreIndex(); return; }
-      if (e.target.closest("#cb-clear")){ CB_SELECTED.clear(); renderCoreIndex(); return; }
+      if (e.target.closest("#cb-clear")){ CB_SELECTED.clear(); CB_SELECT_MODE = false; renderCoreIndex(); return; }
       const rn = e.target.closest(".cb-rename");
       if (rn){
         const oldName = rn.dataset.group, pids = CB_GROUPS[oldName] || [];
@@ -4733,7 +4733,7 @@ refreshCardUI();
 // Fail-open: if Supabase is unreachable, the site runs on the base data.
 // Design: ADMIN_PROPOSAL.md. Writing requires an "admins" row (RLS).
 let IS_ADMIN = false, ADMIN_MODE = false;
-const SITE_VERSION = "2026-12-16 09:02";   // bump at each deploy; shown to admins only, in the Screenshot header, so Syl can tell whether Pages cache served the new code
+const SITE_VERSION = "2026-12-16 09:03";   // bump at each deploy; shown to admins only, in the Screenshot header, so Syl can tell whether Pages cache served the new code
 function syncSiteVersion(){ const th = document.querySelector("#tablewrap th.c-snap"); if (th) th.innerHTML = IS_ADMIN ? `<span style="font-size:10px;font-weight:400;color:var(--muted);white-space:nowrap" title="Site version (admin only)">${SITE_VERSION}</span>` : ""; }
 let OVERRIDES = {};        // key -> {fields, updated_at}
 let OVERRIDE_NOTES = {};   // key -> note text carried by an override
