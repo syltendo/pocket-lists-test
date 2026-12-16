@@ -439,6 +439,11 @@
   body.coresbatch .cb-catrow{display:flex;align-items:center;gap:7px;margin-top:4px;flex-wrap:wrap}
   body.coresbatch .cb-chip{font-size:11.5px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 8px}
   body.coresbatch .cb-catsel{font:inherit;font-size:12px;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:2px 4px;max-width:190px}
+  body.coresbatch .cb-platgrid{display:grid;grid-template-columns:repeat(2,minmax(130px,1fr));gap:5px 10px;margin-top:6px;max-width:430px}
+  body.coresbatch .cb-platgrid label{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--muted)}
+  body.coresbatch .cb-platgrid label span{flex:none;width:74px}
+  body.coresbatch .cb-platfield{font:inherit;font-size:12px;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:3px 6px;min-width:0;flex:1}
+  body.coresbatch .cb-platfield:focus{outline:1px solid var(--accent);border-color:var(--accent)}
   body.coresbatch #cb-bar{position:fixed;left:50%;transform:translateX(-50%);bottom:16px;z-index:120;display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center;max-width:calc(100vw - 24px);background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:9px 12px;box-shadow:0 10px 30px rgba(0,0,0,.5)}
   body.coresbatch #cb-movecat{font:inherit;font-size:13px;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px 8px;max-width:210px}
   body.coresbatch #cb-movecat:disabled{opacity:.45}
@@ -1334,9 +1339,26 @@ function cbSetOverride(pid, cat){
   if (cat) o[pid] = cat; else delete o[pid];
   try { localStorage.setItem("padb_cb_cat", JSON.stringify(o)); } catch (e) {}
 }
+function cbSetFieldOverride(pid, field, value){
+  const o = cbOverrides();
+  const cur = (o[pid] && typeof o[pid] === "object") ? o[pid] : (o[pid] ? { category: o[pid] } : {});
+  if (value === "" || value === null || value === undefined) delete cur[field]; else cur[field] = value;
+  if (Object.keys(cur).length) o[pid] = cur; else delete o[pid];
+  try { localStorage.setItem("padb_cb_cat", JSON.stringify(o)); } catch (e) {}
+}
 function cbPlat(e){ return (CB_PLAT && CB_PLAT[String(e.pid).toLowerCase()]) || {}; }
-function cbCategory(e){ return cbOverrides()[e.pid] || cbPlat(e).category || "Arcade"; }
-function cbManufacturer(e){ return cbPlat(e).manufacturer || "Unknown manufacturer"; }
+function cbField(e, field){
+  const ov = cbOverrides()[e.pid];
+  if (ov && typeof ov === "object" && ov[field] !== undefined) return ov[field];
+  if (field === "category" && typeof ov === "string" && ov) return ov;
+  const v = cbPlat(e)[field];
+  if (v !== undefined && v !== null && v !== "") return v;
+  if (field === "name") return e.platform;
+  if (field === "category") return "Arcade";
+  return "";
+}
+function cbCategory(e){ return cbField(e, "category"); }
+function cbManufacturer(e){ return cbField(e, "manufacturer") || "Unknown manufacturer"; }
 async function cbLoadPlat(){
   if (!CORESBATCH || CB_PLAT || CB_PLAT_LOADING || typeof window.pilotPlatInfo !== "function") return;
   CB_PLAT_LOADING = true;
@@ -1346,6 +1368,7 @@ async function cbLoadPlat(){
 window.cbRefreshPlat = () => { CB_PLAT = null; cbLoadPlat(); };
 window.cbClearSelection = () => { CB_SELECTED.clear(); cbSyncBar(); };
 window.cbSetCategoryOverride = cbSetOverride;
+window.cbSetFieldOverride = cbSetFieldOverride;
 function cbGroupKey(e){
   switch (CV_SORT.k){
     case "category": return cbCategory(e);
@@ -1469,17 +1492,17 @@ function ensureCoreShell(){
         return; }
       const gchk = e.target.closest(".cb-groupcheck");
       if (gchk){ document.querySelectorAll('.cb-check[data-group="' + CSS.escape(gchk.dataset.group) + '"]').forEach(b => { b.checked = gchk.checked; gchk.checked ? CB_SELECTED.add(b.dataset.pid) : CB_SELECTED.delete(b.dataset.pid); }); cbSyncBar(); return; }
-      const sel = e.target.closest(".cb-catsel");
+      const sel = e.target.closest(".cb-platfield");
       if (sel){
-        let cat = sel.value;
-        if (cat === "__new"){ cat = (prompt("New category name:") || "").trim(); if (!cat){ renderCoreIndex(); return; } }
-        const pid = sel.dataset.pid;
+        const pid = sel.dataset.pid, field = sel.dataset.field;
+        let value = sel.value.trim();
+        if (field === "year"){ const y = parseInt(value, 10); value = Number.isFinite(y) ? y : ""; }
         sel.disabled = true;
         try {
-          if (typeof window.pilotSetCategory === "function" && window.pilotSdMounted && window.pilotSdMounted()){
-            if (await window.pilotSetCategory(pid, cat)){ cbSetOverride(pid, null); window.cbRefreshPlat(); }
-          } else cbSetOverride(pid, cat);
-        } catch (err) { alert("Category was not changed.\n\n" + err.message); }
+          if (typeof window.pilotSetPlatField === "function" && window.pilotSdMounted && window.pilotSdMounted()){
+            if (await window.pilotSetPlatField(pid, field, value)){ cbSetFieldOverride(pid, field, null); window.cbRefreshPlat(); }
+          } else cbSetFieldOverride(pid, field, value);
+        } catch (err) { alert("Platform info was not changed.\n\n" + err.message); }
         renderCoreIndex();
       }
     });
@@ -1563,10 +1586,12 @@ function renderCoreIndex(){
     const groups = new Map();
     for (const e of infos){ const g = cbGroupKey(e); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(e); }
     CB_GROUPS = {}; for (const [g, list] of groups) CB_GROUPS[g] = list.map(e => e.pid);
-    const rowHtml = (e, g) => { const m = CORES[e.pid] || {}; const cat = cbCategory(e);
-      const opts = [...new Set([...cats, cat])].sort((a, b) => a.localeCompare(b))
-        .map(c => `<option value="${esc(c)}"${c === cat ? " selected" : ""}>${esc(c)}</option>`).join("");
-      return `<tr data-cb-group="${esc(g)}"${CB_COLLAPSED.has(g) ? ' style="display:none"' : ""}><td class="snapcell"><a href="#c=${encodeURIComponent(e.pid)}"><img class="pimg" src="${cardImgSrc(e.pid, m)}" alt="" loading="lazy"></a></td><td class="title"><input type="checkbox" class="cb-check" data-pid="${esc(e.pid)}" data-group="${esc(g)}"${CB_SELECTED.has(e.pid) ? " checked" : ""} aria-label="Select ${esc(e.platform)}"><a href="#c=${encodeURIComponent(e.pid)}">${esc(e.platform)}</a>${e.patreon ? " " + LOCK_ICO : ""}<div class="cb-catrow"><span class="cb-chip">${esc(cat)}</span><select class="cb-catsel" data-pid="${esc(e.pid)}" title="Change category" aria-label="Change category of ${esc(e.platform)}">${opts}<option value="__new">New category\u2026</option></select></div></td><td>${authorLinks(e.authors)}</td><td>${e._fg ?? e.games}</td><td>${esc(verLabel(m.v))}</td><td class="cv-date">${m.u ? fmtDate(m.u) : "\u2014"}</td><td class="cv-date">${m.r ? fmtDate(m.r) : "\u2014"}</td></tr>`; };
+    const mans = [...new Set(infos.map(e => cbField(e, "manufacturer")).filter(Boolean))].sort((a, b) => String(a).localeCompare(String(b)));
+    const platDl = `<datalist id="cb-dl-category">${cats.map(c => `<option value="${esc(c)}">`).join("")}</datalist><datalist id="cb-dl-manufacturer">${mans.map(c => `<option value="${esc(c)}">`).join("")}</datalist>`;
+    const rowHtml = (e, g) => { const m = CORES[e.pid] || {};
+      const fld = (field, lab, extra = "") => `<label><span>${lab}</span><input class="cb-platfield" data-pid="${esc(e.pid)}" data-field="${field}" value="${esc(String(cbField(e, field)))}" title="Platform ${lab.toLowerCase()} (saved on change)" aria-label="Platform ${lab.toLowerCase()} of ${esc(e.platform)}"${extra}></label>`;
+      const grid = `<div class="cb-platgrid">${fld("name", "Name")}${fld("category", "Category", ' list="cb-dl-category"')}${fld("manufacturer", "Manufacturer", ' list="cb-dl-manufacturer"')}${fld("year", "Year", ' type="number" inputmode="numeric"')}</div>`;
+      return `<tr data-cb-group="${esc(g)}"${CB_COLLAPSED.has(g) ? ' style="display:none"' : ""}><td class="snapcell"><a href="#c=${encodeURIComponent(e.pid)}"><img class="pimg" src="${cardImgSrc(e.pid, m)}" alt="" loading="lazy"></a></td><td class="title"><input type="checkbox" class="cb-check" data-pid="${esc(e.pid)}" data-group="${esc(g)}"${CB_SELECTED.has(e.pid) ? " checked" : ""} aria-label="Select ${esc(e.platform)}"><a href="#c=${encodeURIComponent(e.pid)}">${esc(e.platform)}</a>${e.patreon ? " " + LOCK_ICO : ""}${grid}</td><td>${authorLinks(e.authors)}</td><td>${e._fg ?? e.games}</td><td>${esc(verLabel(m.v))}</td><td class="cv-date">${m.u ? fmtDate(m.u) : "\u2014"}</td><td class="cv-date">${m.r ? fmtDate(m.r) : "\u2014"}</td></tr>`; };
     const body = [...groups.entries()].map(([g, list]) => {
       const inst = list.filter(e => { const si = coreInstall(e.pid); return si && si.installed; }).length;
       const upd = list.filter(e => { const si = coreInstall(e.pid); return si && si.installed && si.upd; }).length;
@@ -1575,7 +1600,7 @@ function renderCoreIndex(){
       return `<tr class="cb-group"><td colspan="7"><input type="checkbox" class="cb-groupcheck" data-group="${esc(g)}"${allSel ? " checked" : ""} aria-label="Select all in ${esc(g)}"><button type="button" class="cb-toggle" data-group="${esc(g)}" aria-expanded="${!CB_COLLAPSED.has(g)}">${CB_COLLAPSED.has(g) ? "\u25b8" : "\u25be"} ${esc(g)}</button><span class="cb-gcount">${list.length} core${list.length === 1 ? "" : "s"}${cardCores() ? ` \u00b7 ${inst} installed` : ""}${upd ? ` \u00b7 ${upd} update${upd === 1 ? "" : "s"}` : ""}</span>${CV_SORT.k === "category" ? `<button type="button" class="cb-rename" data-group="${esc(g)}" title="Rename this category">\u270e Rename</button>` : ""}</td></tr>`
         + list.map(e => rowHtml(e, g)).join("");
     }).join("");
-    $("cv-body").innerHTML = `<div class="tablewrap"><table class="${hide}"><thead><tr><th class="c-snap"></th><th class="sortable" data-cvs="platform">Core${arrow("platform")}</th><th class="sortable" data-cvs="author">Author${arrow("author")}</th><th class="sortable" data-cvs="games">Games${arrow("games")}</th><th>Version</th><th class="sortable" data-cvs="updated">Updated${arrow("updated")}</th><th class="sortable" data-cvs="created">Created${arrow("created")}</th></tr></thead><tbody>${body}</tbody></table></div>`;
+    $("cv-body").innerHTML = platDl + `<div class="tablewrap"><table class="${hide}"><thead><tr><th class="c-snap"></th><th class="sortable" data-cvs="platform">Core${arrow("platform")}</th><th class="sortable" data-cvs="author">Author${arrow("author")}</th><th class="sortable" data-cvs="games">Games${arrow("games")}</th><th>Version</th><th class="sortable" data-cvs="updated">Updated${arrow("updated")}</th><th class="sortable" data-cvs="created">Created${arrow("created")}</th></tr></thead><tbody>${body}</tbody></table></div>`;
     document.querySelectorAll("#cv-body .cb-groupcheck").forEach(gb => {
       const list = CB_GROUPS[gb.dataset.group] || [];
       gb.indeterminate = list.some(pid => CB_SELECTED.has(pid)) && !list.every(pid => CB_SELECTED.has(pid));
@@ -4622,7 +4647,7 @@ refreshCardUI();
 // Fail-open: if Supabase is unreachable, the site runs on the base data.
 // Design: ADMIN_PROPOSAL.md. Writing requires an "admins" row (RLS).
 let IS_ADMIN = false, ADMIN_MODE = false;
-const SITE_VERSION = "2026-12-16 05:12";   // bump at each deploy; shown to admins only, in the Screenshot header, so Syl can tell whether Pages cache served the new code
+const SITE_VERSION = "2026-12-16 05:29";   // bump at each deploy; shown to admins only, in the Screenshot header, so Syl can tell whether Pages cache served the new code
 function syncSiteVersion(){ const th = document.querySelector("#tablewrap th.c-snap"); if (th) th.innerHTML = IS_ADMIN ? `<span style="font-size:10px;font-weight:400;color:var(--muted);white-space:nowrap" title="Site version (admin only)">${SITE_VERSION}</span>` : ""; }
 let OVERRIDES = {};        // key -> {fields, updated_at}
 let OVERRIDE_NOTES = {};   // key -> note text carried by an override
@@ -15391,15 +15416,69 @@ window.addEventListener("DOMContentLoaded", () => {
     } catch (e) {}
     return map;
   };
+  // Warning shared by every platform-info write: the info lives in
+  // Platforms/<real>.json, so cores sharing that platform file move
+  // together in the Pocket menu, and a missing file is created
+  // minimal (no Syl naming). Returns "" or a warning block.
+  async function cbPlatWarnings(items){
+    // items: [{pid, name}] -> resolves real pids, checks card files
+    const shared = [], missing = [], seenReal = new Set();
+    for (const it of items){
+      const core = await resolveCore(it.pid);
+      const real = (core && core.pid) || it.pid;
+      it.real = real;
+      const others = sharedCoresFor(real).filter(id => !core || id !== core.coreId);
+      if (others.length && !seenReal.has(real)) shared.push(it.name + " shares Platforms/" + real + ".json with " + others.join(", ") + " \u2014 they will change together in the Pocket menu.");
+      if (!seenReal.has(real)){
+        const existing = await readCardJSON(["Platforms", real + ".json"]);
+        it.existing = existing;
+        if (!existing) missing.push(it.name + " has no platform file yet \u2014 a minimal Platforms/" + real + ".json will be created.");
+      }
+      seenReal.add(real);
+    }
+    const parts = [];
+    if (shared.length) parts.push("Shared platform:\n" + shared.join("\n"));
+    if (missing.length) parts.push("Missing platform file:\n" + missing.join("\n"));
+    return parts.length ? "\n\n\u26a0 " + parts.join("\n\n") : "";
+  }
+  async function cbWritePlatField(pid, field, value){
+    const core = await resolveCore(pid);
+    const real = (core && core.pid) || pid;
+    const existing = await readCardJSON(["Platforms", real + ".json"]);
+    const pj = (existing && typeof existing === "object") ? existing : { platform: {} };
+    pj.platform = { ...(pj.platform || {}) };
+    if (value === "" || value === null || value === undefined) delete pj.platform[field];
+    else pj.platform[field] = value;
+    if (!pj.platform.name) pj.platform.name = ((typeof CORES !== "undefined" && CORES[pid]) || {}).platform || pid;
+    await writeFile(SD, ["Platforms", real + ".json"], new TextEncoder().encode(JSON.stringify(pj, null, 2)));
+    const back = await readCardJSON(["Platforms", real + ".json"]);
+    const got = back && back.platform ? back.platform[field] : undefined;
+    if ((value === "" || value === null || value === undefined) ? got !== undefined : got !== value)
+      throw new Error("Write verification failed for Platforms/" + real + ".json");
+    platValsCache = null;
+    return real;
+  }
+  window.pilotSetPlatField = async (pid, field, value) => {
+    if (!SD) return false;
+    const name = ((typeof CORES !== "undefined" && CORES[pid]) || {}).platform || pid;
+    const warn = await cbPlatWarnings([{ pid, name }]);
+    if (warn && !await askConfirm("Change platform " + field + " of " + name + "?" + warn, "Change platform info")) return false;
+    const real = await cbWritePlatField(pid, field, value);
+    batchLog("\u2713 Platform " + field + " of " + real + " saved (Platforms/" + real + ".json).", "ok");
+    return true;
+  };
   window.pilotSetCategory = async (pid, cat) => {
     if (!SD) return false;
-    const real = await cbWriteCategory(pid, cat);
-    batchLog("\u2713 Category of " + real + " set to \u201c" + cat + "\u201d (Platforms/" + real + ".json).", "ok");
-    return true;
+    return window.pilotSetPlatField(pid, "category", cat);
   };
   window.pilotRenameCategory = async (oldName, newName, pids) => {
     if (!SD) return null;
-    const ok = await askConfirm("Rename category \u201c" + oldName + "\u201d to \u201c" + newName + "\u201d on the SD card?\n\nOnly platform files already on the card in this category are touched (" + pids.length + " cores shown in the group). Only the category field changes; names, manufacturers and years are kept.", "Rename category");
+    const items = pids.map(pid => ({ pid, name: ((typeof CORES !== "undefined" && CORES[pid]) || {}).platform || pid }));
+    // Only existing files in this category are touched, so the
+    // missing-file warning does not apply here; shared still does.
+    let warn = await cbPlatWarnings(items);
+    warn = warn.replace(/\n\nMissing platform file:[\s\S]*$/, "");
+    const ok = await askConfirm("Rename category \u201c" + oldName + "\u201d to \u201c" + newName + "\u201d on the SD card?\n\nOnly platform files already on the card in this category are touched (" + pids.length + " cores shown in the group). Only the category field changes; names, manufacturers and years are kept." + warn, "Rename category");
     if (!ok) return null;
     showBar();
     let written = 0, skipped = 0; const failed = [];
@@ -15421,12 +15500,13 @@ window.addEventListener("DOMContentLoaded", () => {
       let cat = sel ? sel.value : "";
       if (cat === "__new") cat = (prompt("New category name:") || "").trim();
       if (!cat) return;
-      const ok = await askConfirm("Move " + pids.length + " core(s) to category \u201c" + cat + "\u201d?\n\n" + listTxt + (SD ? "\n\nOnly the category field in each platform file changes; names, manufacturers and years are kept. A minimal platform file is created when one is missing." : "\n\nNo SD card is mounted, so this only changes the prototype view in this browser."), "Move to category");
+      const warn = SD ? await cbPlatWarnings(pids.map((pid, i) => ({ pid, name: names[i] }))) : "";
+      const ok = await askConfirm("Move " + pids.length + " core(s) to category \u201c" + cat + "\u201d?\n\n" + listTxt + (SD ? "\n\nOnly the category field in each platform file changes; names, manufacturers and years are kept." + warn : "\n\nNo SD card is mounted, so this only changes the prototype view in this browser."), "Move to category");
       if (!ok) return;
       showBar();
       const btns = document.querySelectorAll("#cb-bar button, #cb-bar select");
       btns.forEach(b => { b.disabled = true; });
-      let done = 0, skipped = 0; const failed = [];
+      let done = 0, skipped = 0; const failed = [], movedReal = new Set();
       for (let i = 0; i < pids.length; i++){
         const pid = pids[i];
         batchLog("(" + (i + 1) + "/" + pids.length + ") " + names[i] + " \u2192 \u201c" + cat + "\u201d\u2026");
@@ -15435,10 +15515,13 @@ window.addEventListener("DOMContentLoaded", () => {
             const core = await resolveCore(pid);
             const real = (core && core.pid) || pid;
             const existing = await readCardJSON(["Platforms", real + ".json"]);
-            if (existing && ((existing.platform || {}).category || "Arcade") === cat){
+            if (movedReal.has(real)){
+              skipped++; batchLog(names[i] + " shares Platforms/" + real + ".json with a core already moved \u2014 skipped.");
+            } else if (existing && ((existing.platform || {}).category || "Arcade") === cat){
               skipped++; batchLog(names[i] + " already in \u201c" + cat + "\u201d \u2014 skipped.");
             } else {
               await cbWriteCategory(pid, cat);
+              movedReal.add(real);
               done++; batchLog("\u2713 " + names[i] + " moved to \u201c" + cat + "\u201d.", "ok");
             }
             if (window.cbSetCategoryOverride) window.cbSetCategoryOverride(pid, null);
